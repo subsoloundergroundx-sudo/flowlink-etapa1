@@ -25,8 +25,14 @@ jobs:
         with:
           gradle-version: 8.10
 
+      - name: Baixar Gradle 8.10 oficial
+        run: |
+          curl -sSL -o gradle.zip https://services.gradle.org/distributions/gradle-8.10-bin.zip
+          unzip -q gradle.zip -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.10/bin" >> "$GITHUB_PATH"
+
       - name: Gerar Gradle Wrapper 8.10
-        run: gradle wrapper --gradle-version 8.10
+        run: "$RUNNER_TEMP/gradle-8.10/bin/gradle" wrapper --gradle-version 8.10
 
       - name: Decodificar keystore (se houver Secret)
         env:
