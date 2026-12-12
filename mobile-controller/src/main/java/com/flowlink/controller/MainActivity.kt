@@ -81,8 +81,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sendLink(url: String) {
+        val platform = Platform.fromUrl(url)
+        status.setTextColor(platform.accent)
         val ok = pairing.send(JSONObject().put("type", "play_link").put("url", url))
-        status.text = if (ok) "FlowLink\nEnviado para a TV" else "FlowLink\nSem conexão com a TV"
+        status.text = if (ok) "FlowLink\n${platform.label}: enviado para a TV" else "FlowLink\nSem conexão com a TV"
     }
 
     override fun onDestroy() {

@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity() {
         when (cmd.optString("type")) {
             "play_link" -> {
                 cancelSleep()
+                // Cor de destaque da plataforma (SoundCloud laranja, Bandcamp teal, YouTube vermelho).
+                status.setTextColor(Platform.fromUrl(cmd.getString("url")).accent)
                 showPlayer("")
                 web.loadUrl(cmd.getString("url"))
             }
