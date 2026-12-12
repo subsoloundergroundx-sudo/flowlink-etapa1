@@ -1,0 +1,127 @@
+package com.flowlink.tv
+
+import android.animation.ObjectAnimator
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var web: WebView
+    private lateinit var status: TextView
+    private lateinit var blackout: View
+    private val handler = Handler(Looper.getMainLooper())
+    private var sleepRunnable: Runnable? = null
+    private lateinit var pairing: PairingClient
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+
+        web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webViewClient = WebViewClient()
+            webChromeClient = WebChromeClient()
+            visibility = View.GONE
+        }
+        root.addView(web, FrameLayout.LayoutParams(-1, -1))
+
+        // Tela de pareamento: código grande e fino, estilo minimalista.
+        status = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            gravity = Gravity.CENTER
+            text = "FlowLink\nconectando..."
+        }
+        root.addView(status, FrameLayout.LayoutParams(-1, -1))
+
+        // Overlay de fade-to-black: controla a opacidade sem desligar a TV.
+        blackout = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            alpha = 0f
+        }
+        root.addView(blackout, FrameLayout.LayoutParams(-1, -1))
+
+        setContentView(root)
+
+        pairing = PairingClient(
+            onCode = { code -> runOnUiThread { status.text = "FlowLink\n\nCódigo: $code" } },
+            onPaired = { runOnUiThread { showPlayer("Controle pareado") } },
+            onCommand = { cmd -> runOnUiThread { handleCommand(cmd) } },
+            onStatus = { s -> runOnUiThread { if (!web.isShown) status.text = "FlowLink\n$s" } },
+        )
+        pairing.start()
+    }
+
+    private fun showPlayer(message: String) {
+        status.text = message
+        status.visibility = View.GONE
+        web.visibility = View.VISIBLE
+    }
+
+    /** Comandos vindos do celular: {"type":"play_link","url":"..."}, "sleep", "fade". */
+    private fun handleCommand(cmd: JSONObject) {
+        when (cmd.optString("type")) {
+            "play_link" -> {
+                cancelSleep()
+                showPlayer("")
+                web.loadUrl(cmd.getString("url"))
+            }
+            "sleep" -> scheduleSleep(cmd.optLong("minutes", 30L))
+            "fade" -> fadeToBlack(cmd.optLong("durationMs", 4000L))
+            "fade_in" -> fadeIn(cmd.optLong("durationMs", 2000L))
+            "stop" -> web.loadUrl("about:blank")
+        }
+    }
+
+    /** Sleep timer: escurece a tela e para a reprodução ao final do tempo. */
+    private fun scheduleSleep(minutes: Long) {
+        cancelSleep()
+        sleepRunnable = Runnable {
+            fadeToBlack(8000L)
+            handler.postDelayed({ web.loadUrl("about:blank") }, 8000L)
+        }
+        handler.postDelayed(sleepRunnable!!, minutes * 60_000L)
+    }
+
+    private fun cancelSleep() {
+        sleepRunnable?.let { handler.removeCallbacks(it) }
+        sleepRunnable = null
+    }
+
+    /** Fade-to-black: overlay preto ganha opacidade suavemente, sem desligar a TV. */
+    private fun fadeToBlack(durationMs: Long) {
+        ObjectAnimator.ofFloat(blackout, View.ALPHA, blackout.alpha, 1f).apply {
+            duration = durationMs
+            start()
+        }
+    }
+
+    private fun fadeIn(durationMs: Long) {
+        ObjectAnimator.ofFloat(blackout, View.ALPHA, blackout.alpha, 0f).apply {
+            duration = durationMs
+            start()
+        }
+    }
+
+    override fun onDestroy() {
+        cancelSleep()
+        pairing.stop()
+        web.destroy()
+        super.onDestroy()
+    }
+}
