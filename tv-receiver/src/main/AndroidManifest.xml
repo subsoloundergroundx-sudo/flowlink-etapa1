@@ -10,6 +10,7 @@
         android:label="FlowLink TV"
         android:banner="@null"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.FlowLink">
         <activity
             android:name=".MainActivity"

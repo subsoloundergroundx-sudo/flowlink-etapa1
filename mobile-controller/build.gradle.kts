@@ -13,7 +13,7 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
-        buildConfigField("String", "SERVER_URL", "\"wss://flowlink-server.onrender.com\"")
+        buildConfigField("String", "SERVER_URL", "\"ws://192.168.1.6:8080\"")
     }
 
     signingConfigs {
