@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(blackout, FrameLayout.LayoutParams(-1, -1))
 
         setContentView(root)
+        web.loadUrl("file:///android_asset/player.html")
 
         pairing = PairingClient(
             onCode = { code -> runOnUiThread { status.text = screenText("\nCódigo: $code") } },
@@ -84,20 +85,18 @@ class MainActivity : AppCompatActivity() {
         web.visibility = View.VISIBLE
     }
 
-    /** Comandos vindos do celular: {"type":"play_link","url":"..."}, "sleep", "fade". */
+    /** Comandos vindos do celular: "player" (fila e controles), "sleep", "fade", "fade_in". */
     private fun handleCommand(cmd: JSONObject) {
         when (cmd.optString("type")) {
-            "play_link" -> {
+            "player" -> {
                 cancelSleep()
-                // Cor de destaque da plataforma (SoundCloud laranja, Bandcamp teal, YouTube vermelho).
-                status.setTextColor(Platform.fromUrl(cmd.getString("url")).accent)
-                showPlayer("")
-                web.loadUrl(cmd.getString("url"))
+                if (web.visibility != View.VISIBLE) showPlayer("")
+                // A página do player recebe o JSON inteiro e decide pela "action".
+                web.evaluateJavascript("window.fl.handle(${JSONObject.quote(cmd.toString())})", null)
             }
             "sleep" -> scheduleSleep(cmd.optLong("minutes", 30L))
             "fade" -> fadeToBlack(cmd.optLong("durationMs", 4000L))
             "fade_in" -> fadeIn(cmd.optLong("durationMs", 2000L))
-            "stop" -> web.loadUrl("about:blank")
         }
     }
 

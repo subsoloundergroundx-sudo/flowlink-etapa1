@@ -3,63 +3,91 @@ package com.flowlink.controller
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var pairing: PairingClient
     private lateinit var status: TextView
-    private var pendingLink: String? = null
+    private lateinit var queueView: TextView
+    private lateinit var shuffleBtn: Button
+    private val io = Executors.newSingleThreadExecutor()
+    private val ui = Handler(Looper.getMainLooper())
+    private val queue = mutableListOf<JSONObject>()
+    private var shuffle = false
     private var paired = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         status = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER
             text = "FlowLink\nDigite o código da TV"
         }
+        queueView = TextView(this).apply {
+            setTextColor(Color.parseColor("#BBBBBB")); textSize = 14f
+            text = "Fila vazia"
+        }
         val codeInput = EditText(this).apply {
-            hint = "Código de 4 dígitos"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+            hint = "Código da TV"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
             inputType = InputType.TYPE_CLASS_NUMBER
         }
-        val connect = Button(this).apply {
-            text = "Parear"
-            setOnClickListener { pairing.join(codeInput.text.toString().trim()) }
+        val linkInput = EditText(this).apply {
+            hint = "Cole um link (YouTube, SoundCloud, Bandcamp)"
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            inputType = InputType.TYPE_TEXT_VARIATION_URI
         }
+
+        fun button(label: String, onClick: () -> Unit) = Button(this).apply {
+            text = label; setOnClickListener { onClick() }
+        }
+
+        shuffleBtn = button("Aleatório: não") { toggleShuffle() }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
             setBackgroundColor(Color.BLACK)
-            setPadding(48, 48, 48, 48)
+            setPadding(40, 40, 40, 40)
             addView(status)
             addView(codeInput)
-            addView(connect)
+            addView(button("Parear") { pairing.join(codeInput.text.toString().trim()) })
+            addView(linkInput)
+            addView(button("Adicionar à fila") { addLink(linkInput.text.toString().trim()); linkInput.setText("") })
+            addView(ScrollView(this@MainActivity).apply { addView(queueView) })
+            addView(button("Tocar fila") { sendQueue() })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button("Anterior") { send("prev") })
+                addView(button("Tocar") { send("play") })
+                addView(button("Pausar") { send("pause") })
+                addView(button("Próxima") { send("next") })
+            })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(shuffleBtn)
+                addView(button("Limpar") { clearQueue() })
+            })
         }
-        setContentView(root)
+        setContentView(ScrollView(this).apply { addView(root) })
 
         pairing = PairingClient(
-            onJoined = {
-                runOnUiThread {
-                    paired = true
-                    status.text = "FlowLink\nPareado com a TV"
-                    pendingLink?.let { sendLink(it); pendingLink = null }
-                }
-            },
+            onJoined = { ui.post { paired = true; status.text = "FlowLink\nPareado com a TV"; sendQueue() } },
             onMessage = { },
-            onStatus = { s -> runOnUiThread { if (!paired) status.text = "FlowLink\n$s" } },
+            onStatus = { s -> ui.post { if (!paired) status.text = "FlowLink\n$s" } },
         )
 
         handleShare(intent)
@@ -71,20 +99,70 @@ class MainActivity : AppCompatActivity() {
         handleShare(intent)
     }
 
-    /** Link recebido pelo "Compartilhar" de SoundCloud, YouTube, Bandcamp etc. */
+    /** Link recebido pelo "Compartilhar" de SoundCloud, YouTube ou Bandcamp. */
     private fun handleShare(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val url = Regex("https?://\\S+").find(text)?.value ?: return
-        if (paired) sendLink(url) else pendingLink = url
-        status.text = "FlowLink\nLink recebido"
+        addLink(url)
     }
 
-    private fun sendLink(url: String) {
+    private fun addLink(url: String) {
+        if (url.isBlank()) return
         val platform = Platform.fromUrl(url)
-        status.setTextColor(platform.accent)
-        val ok = pairing.send(JSONObject().put("type", "play_link").put("url", url))
-        status.text = if (ok) "FlowLink\n${platform.label}: enviado para a TV" else "FlowLink\nSem conexão com a TV"
+        if (platform == Platform.OTHER) { status.text = "FlowLink\nLink não suportado"; return }
+        io.execute {
+            val embed = if (platform == Platform.BANDCAMP) resolveBandcamp(url) else ""
+            val item = JSONObject().put("platform", platform.key).put("url", url).put("embed", embed)
+            ui.post {
+                queue.add(item)
+                refreshQueue()
+                if (paired) send("add", item)
+            }
+        }
+    }
+
+    /** Bandcamp não tem API: o player embutido fica no og:video da página do álbum/faixa. */
+    private fun resolveBandcamp(url: String): String {
+        return try {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 10_000; conn.readTimeout = 10_000
+            val html = conn.inputStream.bufferedReader().use { it.readText() }
+            Regex("""og:video"\s+content="(https://bandcamp\.com/EmbeddedPlayer/[^"]+)"""")
+                .find(html)?.groupValues?.get(1) ?: ""
+        } catch (_: Exception) { "" }
+    }
+
+    private fun sendQueue() {
+        if (!paired) { status.text = "FlowLink\nPareie com a TV primeiro"; return }
+        val items = JSONArray().apply { queue.forEach { put(it) } }
+        pairing.send(JSONObject().put("type", "player").put("action", "set_queue")
+            .put("items", items).put("shuffle", shuffle))
+    }
+
+    private fun send(action: String, item: JSONObject? = null) {
+        if (!paired) { status.text = "FlowLink\nPareie com a TV primeiro"; return }
+        val cmd = JSONObject().put("type", "player").put("action", action)
+        if (item != null) cmd.put("item", item)
+        pairing.send(cmd)
+    }
+
+    private fun toggleShuffle() {
+        shuffle = !shuffle
+        shuffleBtn.text = if (shuffle) "Aleatório: sim" else "Aleatório: não"
+        if (paired) pairing.send(JSONObject().put("type", "player").put("action", "shuffle").put("value", shuffle))
+    }
+
+    private fun clearQueue() {
+        queue.clear()
+        refreshQueue()
+        send("clear")
+    }
+
+    private fun refreshQueue() {
+        queueView.text = if (queue.isEmpty()) "Fila vazia" else
+            queue.mapIndexed { i, it -> "${i + 1}. ${it.optString("platform")}: ${it.optString("url")}" }
+                .joinToString("\n")
     }
 
     override fun onDestroy() {

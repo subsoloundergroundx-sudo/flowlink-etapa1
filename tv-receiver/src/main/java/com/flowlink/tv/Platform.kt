@@ -9,6 +9,8 @@ enum class Platform(val label: String, val accent: Int) {
     YOUTUBE("YouTube", Color.parseColor("#FF0000")),
     OTHER("Link", Color.parseColor("#8E8E93"));
 
+    val key: String get() = name.lowercase()
+
     companion object {
         fun fromUrl(url: String): Platform {
             val host = Regex("https?://([^/]+)").find(url)?.groupValues?.get(1)?.lowercase() ?: return OTHER

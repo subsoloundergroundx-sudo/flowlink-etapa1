@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-weight: 300; overflow: hidden; }
+  :root { --accent: #8E8E93; }
+  #slot { position: absolute; inset: 0; }
+  #slot iframe, #slot > div { width: 100%; height: 100%; border: 0; }
+  #info { position: absolute; left: 48px; bottom: 36px; font-size: 28px; letter-spacing: 0.5px; }
+  #info small { display: block; font-size: 18px; opacity: 0.6; margin-top: 6px; }
+  #bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); width: 100%; }
+</style>
+</head>
+<body>
+<div id="slot"></div>
+<div id="info"><span id="title">FlowLink</span><small id="sub"></small></div>
+<div id="bar"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script src="https://w.soundcloud.com/player/api.js"></script>
+<script>
+  // Fila e estado. Os itens chegam do celular como {platform, url, title, embed}.
+  const fl = { queue: [], index: -1, shuffle: false, yt: null, sc: null, volume: 80 };
+  const ACCENT = { soundcloud: "#FF5500", bandcamp: "#1DA0C3", youtube: "#FF0000" };
+  const slot = document.getElementById("slot");
+
+  function setAccent(platform) {
+    document.documentElement.style.setProperty("--accent", ACCENT[platform] || "#8E8E93");
+  }
+  function setInfo(title, sub) {
+    document.getElementById("title").textContent = title;
+    document.getElementById("sub").textContent = sub || "";
+  }
+  function youtubeId(url) {
+    const m = url.match(/[?&]v=([\w-]{11})|youtu\.be\/([\w-]{11})/);
+    return m ? (m[1] || m[2]) : null;
+  }
+  function youtubeList(url) {
+    const m = url.match(/[?&]list=([\w-]+)/);
+    return m ? m[1] : null;
+  }
+
+  function playCurrent() {
+    const item = fl.queue[fl.index];
+    if (!item) return;
+    fl.yt = null; fl.sc = null;
+    setAccent(item.platform);
+    setInfo(item.title || item.url, item.platform);
+    slot.innerHTML = "";
+    if (item.platform === "youtube") {
+      const list = youtubeList(item.url);
+      const vid = youtubeId(item.url);
+      const div = document.createElement("div");
+      div.id = "ytplayer";
+      slot.appendChild(div);
+      fl.yt = new YT.Player("ytplayer", {
+        width: "100%", height: "100%",
+        playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1,
+          ...(list ? { listType: "playlist", list: list } : {}) },
+        videoId: list ? undefined : vid,
+        events: {
+          onReady: (e) => { e.target.setVolume(fl.volume); e.target.playVideo(); },
+          onStateChange: (e) => { if (e.data === 0 && !list) next(); }
+        }
+      });
+    } else if (item.platform === "soundcloud") {
+      const iframe = document.createElement("iframe");
+      iframe.allow = "autoplay";
+      iframe.src = "https://w.soundcloud.com/player/?url=" + encodeURIComponent(item.url) +
+        "&auto_play=true&show_artwork=false&visual=false";
+      slot.appendChild(iframe);
+      fl.sc = SC.Widget(iframe);
+      fl.sc.bind(SC.Widget.Events.READY, () => { fl.sc.setVolume(fl.volume); fl.sc.play(); });
+      fl.sc.bind(SC.Widget.Events.FINISH, () => next());
+    } else if (item.platform === "bandcamp") {
+      // O embed do Bandcamp é resolvido pelo app antes (item.embed). Sem evento de fim.
+      const iframe = document.createElement("iframe");
+      iframe.src = item.embed;
+      slot.appendChild(iframe);
+    }
+  }
+
+  function next() {
+    if (!fl.queue.length) return;
+    fl.index = (fl.index + 1) % fl.queue.length;
+    playCurrent();
+  }
+  function prev() {
+    if (!fl.queue.length) return;
+    fl.index = (fl.index - 1 + fl.queue.length) % fl.queue.length;
+    playCurrent();
+  }
+  function shuffleQueue() {
+    for (let i = fl.queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [fl.queue[i], fl.queue[j]] = [fl.queue[j], fl.queue[i]];
+    }
+  }
+
+  // Ponto de entrada chamado pelo app Android: window.fl.handle(JSON).
+  fl.handle = function (raw) {
+    const msg = JSON.parse(raw);
+    switch (msg.action) {
+      case "set_queue":
+        fl.queue = msg.items || [];
+        fl.shuffle = !!msg.shuffle;
+        if (fl.shuffle) shuffleQueue();
+        fl.index = -1;
+        next();
+        break;
+      case "add":
+        fl.queue.push(msg.item);
+        if (fl.index < 0) { fl.index = 0; playCurrent(); }
+        break;
+      case "next": next(); break;
+      case "prev": prev(); break;
+      case "play":
+        if (fl.yt) fl.yt.playVideo();
+        if (fl.sc) fl.sc.play();
+        break;
+      case "pause":
+        if (fl.yt) fl.yt.pauseVideo();
+        if (fl.sc) fl.sc.pause();
+        break;
+      case "volume":
+        fl.volume = msg.value;
+        if (fl.yt) fl.yt.setVolume(msg.value);
+        if (fl.sc) fl.sc.setVolume(msg.value);
+        break;
+      case "shuffle":
+        fl.shuffle = !!msg.value;
+        break;
+      case "clear":
+        fl.queue = []; fl.index = -1; slot.innerHTML = "";
+        setInfo("FlowLink", "fila vazia");
+        break;
+    }
+  };
+</script>
+</body>
+</html>
