@@ -1,0 +1,86 @@
+package com.flowlink.controller
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+/**
+ * Atualização direta pelo GitHub Releases. Consulta a release mais recente,
+ * compara com a versão instalada, baixa o APK e chama o instalador do Android.
+ */
+object UpdateManager {
+    private const val REPO = "subsoloundergroundx-sudo/flowlink-etapa1"
+    private const val APK_PREFIX = "flowlink-mobile-"
+    private val io = Executors.newSingleThreadExecutor()
+
+    fun checkAndPrompt(activity: Activity, installedVersion: String) {
+        io.execute {
+            try {
+                val json = JSONObject(get("https://api.github.com/repos/$REPO/releases/latest"))
+                val tag = json.getString("tag_name").removePrefix("v")
+                if (tag == installedVersion) return@execute
+                val assets = json.getJSONArray("assets")
+                var apkUrl: String? = null
+                for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    if (a.getString("name").startsWith(APK_PREFIX)) apkUrl = a.getString("browser_download_url")
+                }
+                val notes = json.optString("body", "").take(400)
+                val url = apkUrl ?: return@execute
+                activity.runOnUiThread {
+                    AlertDialog.Builder(activity)
+                        .setTitle("Nova versão $tag")
+                        .setMessage(notes.ifBlank { "Há uma atualização disponível." })
+                        .setPositiveButton("Atualizar") { _, _ -> download(activity, url) }
+                        .setNegativeButton("Depois", null)
+                        .show()
+                }
+            } catch (_: Exception) {
+                // Sem internet ou API indisponível: segue sem atualizar.
+            }
+        }
+    }
+
+    private fun download(activity: Activity, url: String) {
+        io.execute {
+            try {
+                val file = File(activity.cacheDir, "update.apk")
+                URL(url).openStream().use { input -> file.outputStream().use { input.copyTo(it) } }
+                activity.runOnUiThread { install(activity, file) }
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun install(activity: Activity, file: File) {
+        // Android 8+: é preciso permitir "instalar apps desconhecidos" para este app.
+        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+            val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${activity.packageName}"))
+            activity.startActivity(settings)
+            return
+        }
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        activity.startActivity(intent)
+    }
+
+    private fun get(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 10_000
+        return conn.inputStream.bufferedReader().use { it.readText() }
+    }
+}

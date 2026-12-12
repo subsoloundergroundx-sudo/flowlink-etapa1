@@ -63,6 +63,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         handleShare(intent)
+        UpdateManager.checkAndPrompt(this, BuildConfig.VERSION_NAME)
     }
 
     override fun onNewIntent(intent: Intent?) {

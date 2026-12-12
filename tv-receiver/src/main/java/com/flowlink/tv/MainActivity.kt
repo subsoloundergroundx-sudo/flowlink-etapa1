@@ -65,6 +65,7 @@ class MainActivity : AppCompatActivity() {
             onStatus = { s -> runOnUiThread { if (!web.isShown) status.text = "FlowLink\n$s" } },
         )
         pairing.start()
+        UpdateManager.checkAndPrompt(this, BuildConfig.VERSION_NAME)
     }
 
     private fun showPlayer(message: String) {
