@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             textSize = 20f
             gravity = Gravity.CENTER
-            text = "FlowLink\nconectando..."
+            text = screenText("conectando...")
         }
         root.addView(status, FrameLayout.LayoutParams(-1, -1))
 
@@ -59,13 +59,23 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
 
         pairing = PairingClient(
-            onCode = { code -> runOnUiThread { status.text = "FlowLink\n\nCódigo: $code" } },
+            onCode = { code -> runOnUiThread { status.text = screenText("\nCódigo: $code") } },
             onPaired = { runOnUiThread { showPlayer("Controle pareado") } },
             onCommand = { cmd -> runOnUiThread { handleCommand(cmd) } },
-            onStatus = { s -> runOnUiThread { if (!web.isShown) status.text = "FlowLink\n$s" } },
+            onStatus = { s -> runOnUiThread { if (!web.isShown) status.text = screenText(s) } },
         )
         pairing.start()
         UpdateManager.checkAndPrompt(this, BuildConfig.VERSION_NAME)
+    }
+
+    /** Tela de estado: "FlowLink" grande em cima e a mensagem abaixo, menor. */
+    private fun screenText(sub: String): CharSequence {
+        val title = "FlowLink"
+        val full = "$title\n$sub"
+        return android.text.SpannableString(full).apply {
+            setSpan(android.text.style.RelativeSizeSpan(3.2f), 0, title.length, 0)
+            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length, 0)
+        }
     }
 
     private fun showPlayer(message: String) {
