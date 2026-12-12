@@ -25,6 +25,9 @@ jobs:
         with:
           gradle-version: 8.10
 
+      - name: Gerar Gradle Wrapper 8.10
+        run: gradle wrapper --gradle-version 8.10
+
       - name: Decodificar keystore (se houver Secret)
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -48,7 +51,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle :tv-receiver:assembleRelease :mobile-controller:assembleRelease --no-daemon
+        run: ./gradlew :tv-receiver:assembleRelease :mobile-controller:assembleRelease --no-daemon
 
       - name: Organizar APKs
         run: |
