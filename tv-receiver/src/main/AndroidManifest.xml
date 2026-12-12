@@ -8,7 +8,8 @@
     <application
         android:label="FlowLink TV"
         android:banner="@null"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:theme="@style/Theme.FlowLink">
         <activity
             android:name=".MainActivity"
             android:exported="true"
