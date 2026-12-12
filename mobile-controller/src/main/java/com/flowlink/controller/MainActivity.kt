@@ -115,9 +115,12 @@ class MainActivity : AppCompatActivity() {
             val embed = if (platform == Platform.BANDCAMP) resolveBandcamp(url) else ""
             val item = JSONObject().put("platform", platform.key).put("url", url).put("embed", embed)
             ui.post {
+                val wasEmpty = queue.isEmpty()
                 queue.add(item)
                 refreshQueue()
-                if (paired) send("add", item)
+                // Fila vazia: manda tudo e a TV começa a tocar sem precisar apertar nada.
+                if (paired && wasEmpty) sendQueue()
+                else if (paired) send("add", item)
             }
         }
     }
