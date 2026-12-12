@@ -1,9 +1,9 @@
-name: Build & Release APKs
+name: Build APKs
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -20,19 +20,27 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Instala o Gradle 8.10 diretamente, sem depender do gradlew no repositório.
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10
 
-      - name: Decodificar keystore
+      - name: Decodificar keystore (se houver Secret)
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
 
-      - name: Definir versão a partir da tag
+      - name: Definir versão
         run: |
-          TAG="${GITHUB_REF_NAME:-v0.1.0}"
-          echo "VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION_NAME=0.1.0-dev.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          fi
           echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
       - name: Compilar APKs
@@ -40,15 +48,22 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :tv-receiver:assembleRelease :mobile-controller:assembleRelease --no-daemon
+        run: gradle :tv-receiver:assembleRelease :mobile-controller:assembleRelease --no-daemon
 
-      - name: Renomear APKs
+      - name: Organizar APKs
         run: |
           mkdir -p dist
           cp tv-receiver/build/outputs/apk/release/*.apk "dist/flowlink-tv-${VERSION_NAME}.apk"
           cp mobile-controller/build/outputs/apk/release/*.apk "dist/flowlink-mobile-${VERSION_NAME}.apk"
 
-      - name: Publicar na GitHub Release
+      - name: Guardar APKs como artefato (todo commit)
+        uses: actions/upload-artifact@v4
+        with:
+          name: flowlink-apks-${{ env.VERSION_NAME }}
+          path: dist/*.apk
+
+      - name: Publicar GitHub Release (somente tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.apk
