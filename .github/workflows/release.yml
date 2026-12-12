@@ -32,7 +32,7 @@ jobs:
           echo "$RUNNER_TEMP/gradle-8.10/bin" >> "$GITHUB_PATH"
 
       - name: Gerar Gradle Wrapper 8.10
-        run: "$RUNNER_TEMP/gradle-8.10/bin/gradle" wrapper --gradle-version 8.10
+        run: $RUNNER_TEMP/gradle-8.10/bin/gradle wrapper --gradle-version 8.10
 
       - name: Decodificar keystore (se houver Secret)
         env:
