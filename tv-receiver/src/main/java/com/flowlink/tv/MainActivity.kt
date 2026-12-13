@@ -143,7 +143,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Controle remoto da TV: play/pause, próxima e anterior controlam a fila. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val action = when (keyCode) {
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+            android.view.KeyEvent.KEYCODE_ENTER -> "toggle"
+            android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> "next"
+            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> "prev"
+            else -> null
+        }
+        if (action == null) return super.onKeyDown(keyCode, event)
+        web.evaluateJavascript("window.fl.handle(${JSONObject.quote("{\"action\":\"$action\"}")})", null)
+        return true
+    }
+
     override fun onDestroy() {
+
         cancelSleep()
         pairing.stop()
         web.destroy()

@@ -142,6 +142,11 @@
         if (fl.index < 0) { fl.index = 0; playCurrent(); }
         break;
       case "next": next(); break;
+      case "toggle":
+        fl.paused = !fl.paused;
+        if (isYt) ytCommand(fl.paused ? "pauseVideo" : "playVideo");
+        if (isSc) scCommand(fl.paused ? "pause" : "play");
+        break;
       case "prev": prev(); break;
       case "play":
         if (isYt) ytCommand("playVideo");
