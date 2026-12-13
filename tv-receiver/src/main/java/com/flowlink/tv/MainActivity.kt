@@ -5,22 +5,23 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableString
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
+import android.graphics.Typeface
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var web: WebView
+    private lateinit var playerHost: FrameLayout
+    private lateinit var native: NativePlayer
     private lateinit var status: TextView
     private lateinit var blackout: View
     private val handler = Handler(Looper.getMainLooper())
@@ -31,27 +32,12 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
 
-        web = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            webViewClient = object : WebViewClient() {
-                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                    android.util.Log.e("FlowLinkNet", "${request?.url} -> ${error?.description}")
-                }
-            }
-            webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(message: android.webkit.ConsoleMessage?): Boolean {
-                    android.util.Log.e("FlowLinkJS", "${message?.message()} @ ${message?.sourceId()}:${message?.lineNumber()}")
-                    return true
-                }
-            }
-            visibility = View.GONE
-        }
-        root.addView(web, FrameLayout.LayoutParams(-1, -1))
+        // Player nativo: capa, título e fila (sem interface de terceiros).
+        playerHost = FrameLayout(this).apply { visibility = View.GONE }
+        root.addView(playerHost, FrameLayout.LayoutParams(-1, -1))
+        native = NativePlayer(playerHost)
 
-        // Tela de pareamento: código grande e fino, estilo minimalista.
+        // Tela de pareamento: "FlowLink" grande e o código embaixo.
         status = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = 20f
@@ -68,15 +54,12 @@ class MainActivity : AppCompatActivity() {
         root.addView(blackout, FrameLayout.LayoutParams(-1, -1))
 
         setContentView(root)
-        // Origem https: o YouTube recusa embed a partir de file:// (erro 153).
-        val playerHtml = assets.open("player.html").bufferedReader().use { it.readText() }
-        web.loadDataWithBaseURL("https://flowlink.local/", playerHtml, "text/html", "utf-8", null)
 
         pairing = PairingClient(
             onCode = { code -> runOnUiThread { status.text = screenText("\nCódigo: $code") } },
-            onPaired = { runOnUiThread { showPlayer("Controle pareado") } },
+            onPaired = { runOnUiThread { showPlayer() } },
             onCommand = { cmd -> runOnUiThread { handleCommand(cmd) } },
-            onStatus = { s -> runOnUiThread { if (!web.isShown) status.text = screenText(s) } },
+            onStatus = { s -> runOnUiThread { if (playerHost.visibility != View.VISIBLE) status.text = screenText(s) } },
         )
         pairing.start()
         UpdateManager.checkAndPrompt(this, BuildConfig.VERSION_NAME)
@@ -86,16 +69,15 @@ class MainActivity : AppCompatActivity() {
     private fun screenText(sub: String): CharSequence {
         val title = "FlowLink"
         val full = "$title\n$sub"
-        return android.text.SpannableString(full).apply {
-            setSpan(android.text.style.RelativeSizeSpan(3.2f), 0, title.length, 0)
-            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length, 0)
+        return SpannableString(full).apply {
+            setSpan(RelativeSizeSpan(3.2f), 0, title.length, 0)
+            setSpan(StyleSpan(Typeface.BOLD), 0, title.length, 0)
         }
     }
 
-    private fun showPlayer(message: String) {
-        status.text = message
+    private fun showPlayer() {
         status.visibility = View.GONE
-        web.visibility = View.VISIBLE
+        playerHost.visibility = View.VISIBLE
     }
 
     /** Comandos vindos do celular: "player" (fila e controles), "sleep", "fade", "fade_in". */
@@ -103,13 +85,27 @@ class MainActivity : AppCompatActivity() {
         when (cmd.optString("type")) {
             "player" -> {
                 cancelSleep()
-                if (web.visibility != View.VISIBLE) showPlayer("")
-                // A página do player recebe o JSON inteiro e decide pela "action".
-                web.evaluateJavascript("window.fl.handle(${JSONObject.quote(cmd.toString())})", null)
+                showPlayer()
+                routePlayer(cmd)
             }
             "sleep" -> scheduleSleep(cmd.optLong("minutes", 30L))
             "fade" -> fadeToBlack(cmd.optLong("durationMs", 4000L))
             "fade_in" -> fadeIn(cmd.optLong("durationMs", 2000L))
+        }
+    }
+
+    private fun routePlayer(cmd: JSONObject) {
+        when (cmd.optString("action")) {
+            "set_queue" -> {
+                val arr: JSONArray = cmd.optJSONArray("items") ?: JSONArray()
+                val urls = (0 until arr.length()).map { arr.getJSONObject(it).optString("url") }.filter { it.isNotBlank() }
+                native.setQueue(urls, cmd.optBoolean("shuffle", false))
+            }
+            "add" -> cmd.optJSONObject("item")?.optString("url")?.takeIf { it.isNotBlank() }?.let { native.add(it) }
+            "next" -> native.next()
+            "prev" -> native.prev()
+            "toggle", "play", "pause" -> native.toggle()
+            "clear" -> native.clear()
         }
     }
 
@@ -118,7 +114,7 @@ class MainActivity : AppCompatActivity() {
         cancelSleep()
         sleepRunnable = Runnable {
             fadeToBlack(8000L)
-            handler.postDelayed({ web.loadUrl("about:blank") }, 8000L)
+            handler.postDelayed({ native.clear() }, 8000L)
         }
         handler.postDelayed(sleepRunnable!!, minutes * 60_000L)
     }
@@ -143,28 +139,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Controle remoto da TV: play/pause, próxima e anterior controlam a fila. */
-    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        val action = when (keyCode) {
-            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
-            android.view.KeyEvent.KEYCODE_ENTER -> "toggle"
-            android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
-            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> "next"
-            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS,
-            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> "prev"
-            else -> null
+    /** Controle remoto da TV: play/pause, próxima e anterior controlam a fila nativa. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> native.toggle()
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_DPAD_RIGHT -> native.next()
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_DPAD_LEFT -> native.prev()
+            else -> return super.onKeyDown(keyCode, event)
         }
-        if (action == null) return super.onKeyDown(keyCode, event)
-        web.evaluateJavascript("window.fl.handle(${JSONObject.quote("{\"action\":\"$action\"}")})", null)
         return true
     }
 
     override fun onDestroy() {
-
         cancelSleep()
         pairing.stop()
-        web.destroy()
+        native.release()
         super.onDestroy()
     }
 }

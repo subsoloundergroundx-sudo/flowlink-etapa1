@@ -1,0 +1,151 @@
+package com.flowlink.tv
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import java.net.URL
+import java.util.concurrent.Executors
+
+/**
+ * Player nativo da TV: resolve os links com o NewPipe, toca o áudio com ExoPlayer
+ * e mostra capa, título e fila em uma tela própria (sem interface do YouTube).
+ */
+class NativePlayer(private val host: FrameLayout) {
+    private val io = Executors.newSingleThreadExecutor()
+    private val ui = Handler(Looper.getMainLooper())
+    private val queue = mutableListOf<String>()     // URLs de origem, em ordem
+    private val tracks = mutableListOf<Track>()     // faixas já resolvidas
+    private var index = -1
+    private var shuffle = false
+
+    private val exo: ExoPlayer = ExoPlayer.Builder(host.context).build().apply {
+        addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) next()
+            }
+        })
+    }
+
+    private val cover = ImageView(host.context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        alpha = 0.9f
+    }
+    private val title = TextView(host.context).apply {
+        setTextColor(Color.WHITE); textSize = 40f; gravity = Gravity.START
+    }
+    private val sub = TextView(host.context).apply {
+        setTextColor(Color.parseColor("#B0B0B0")); textSize = 22f
+    }
+    private val nextLine = TextView(host.context).apply {
+        setTextColor(Color.parseColor("#808080")); textSize = 18f
+    }
+    private val fade = View(host.context).apply { setBackgroundColor(Color.TRANSPARENT) }
+    private var accent = Color.parseColor("#8E8E93")
+
+    init {
+        host.removeAllViews()
+        host.setBackgroundColor(Color.BLACK)
+        host.addView(cover, FrameLayout.LayoutParams(-1, -1))
+        host.addView(fade, FrameLayout.LayoutParams(-1, -1))
+        val info = LinearLayout(host.context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(72, 0, 72, 60)
+            addView(title); addView(sub); addView(nextLine)
+        }
+        host.addView(info, FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM))
+        showIdle()
+    }
+
+    private fun showIdle() {
+        title.text = "FlowLink"
+        sub.text = "fila vazia"
+        nextLine.text = ""
+        cover.setImageDrawable(null)
+    }
+
+    /** Recebe a fila do celular (já com a plataforma de cada link). */
+    fun setQueue(urls: List<String>, shuffleOn: Boolean) {
+        queue.clear(); tracks.clear(); index = -1
+        shuffle = shuffleOn
+        queue.addAll(if (shuffleOn) urls.shuffled() else urls)
+        playAt(0)
+    }
+
+    fun add(url: String) {
+        queue.add(url)
+        if (index < 0) playAt(0)
+    }
+
+    fun next() {
+        if (queue.isEmpty()) return
+        playAt((index + 1) % queue.size)
+    }
+
+    fun prev() {
+        if (queue.isEmpty()) return
+        playAt((index - 1 + queue.size) % queue.size)
+    }
+
+    fun toggle() {
+        if (exo.isPlaying) exo.pause() else exo.play()
+    }
+
+    fun clear() {
+        exo.stop(); queue.clear(); tracks.clear(); index = -1
+        showIdle()
+    }
+
+    private fun playAt(i: Int) {
+        if (i < 0 || i >= queue.size) return
+        index = i
+        val url = queue[i]
+        val platform = Platform.fromUrl(url).key
+        sub.text = "carregando..."
+        io.execute {
+            try {
+                val track = MediaResolver.resolveTrack(url, platform)
+                val bitmap = track.coverUrl?.let { loadBitmap(it) }
+                ui.post { showTrack(track, bitmap, i) }
+            } catch (e: Exception) {
+                ui.post { sub.text = "erro ao ler o link: ${e.message ?: e.javaClass.simpleName}" }
+            }
+        }
+    }
+
+    private fun showTrack(track: Track, bitmap: Bitmap?, i: Int) {
+        accent = Platform.fromUrl(track.sourceUrl).accent
+        fade.background = GradientDrawable(
+            GradientDrawable.Orientation.BOTTOM_TOP,
+            intArrayOf(Color.BLACK, Color.parseColor("#CC000000"), Color.TRANSPARENT),
+        )
+        cover.setImageBitmap(bitmap)
+        title.text = track.title
+        sub.text = Platform.fromUrl(track.sourceUrl).label
+        sub.setTextColor(accent)
+        nextLine.text = if (i + 1 < queue.size) "a seguir: ${Platform.fromUrl(queue[i + 1]).label}" else ""
+        exo.setMediaItem(MediaItem.fromUri(track.audioUrl))
+        exo.prepare()
+        exo.play()
+    }
+
+    private fun loadBitmap(url: String): Bitmap? = try {
+        URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+    } catch (_: Exception) { null }
+
+    fun release() {
+        exo.release()
+        io.shutdown()
+    }
+}
