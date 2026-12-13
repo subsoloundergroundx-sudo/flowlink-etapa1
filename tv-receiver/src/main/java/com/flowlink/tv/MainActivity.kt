@@ -8,6 +8,8 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -34,8 +36,17 @@ class MainActivity : AppCompatActivity() {
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            webViewClient = WebViewClient()
-            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                    android.util.Log.e("FlowLinkNet", "${request?.url} -> ${error?.description}")
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: android.webkit.ConsoleMessage?): Boolean {
+                    android.util.Log.e("FlowLinkJS", "${message?.message()} @ ${message?.sourceId()}:${message?.lineNumber()}")
+                    return true
+                }
+            }
             visibility = View.GONE
         }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
