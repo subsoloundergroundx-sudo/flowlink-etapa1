@@ -60,7 +60,7 @@ Causas identificadas no código (UpdateManager.kt, nas duas apps):
 - As Releases antigas saíam sem assinatura, e o Android recusa atualizar com assinatura diferente. Resolvido com os Secrets (pendência 4).
 Ainda a validar: instalação via ACTION_VIEW em Android TV (pode precisar de PackageInstaller).
 Testar: depois de instalar a v0.3.4 por ADB, pressionar "Atualizar" quando houver release mais nova e relatar o que aparece na tela.
-Status (13/12/2026): v0.3.4 instalada na TV e no celular, APKs assinadas pelo CI (Release v0.3.4). Para testar a atualização automática é preciso uma release mais nova que 0.3.4 (ex.: v0.3.5). Na TV, `adb install` falhou sem motivo; funcionou com `adb push` para /data/local/tmp e `pm install -r`.
+Status (13/12/2026): v0.3.4 instalada na TV e no celular, APKs assinadas pelo CI (Release v0.3.4). Release v0.3.5 publicada (sem mudança de código, só para testar a atualização). Aguardando o usuário abrir o app nas duas e relatar: aparece "Nova versão 0.3.5"? Ao tocar em "Atualizar", o que acontece? Na TV, `adb install` falhou sem motivo; funcionou com `adb push` para /data/local/tmp e `pm install -r`.
 
 ## Pendências (ordem sugerida)
 1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp. Se falhar: `adb -s 192.168.1.4:5555 logcat -d -s FlowLinkNet:E FlowLinkJS:E` e a linha de baixo da TV ("erro ao ler o link...").
