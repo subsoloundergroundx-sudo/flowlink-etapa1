@@ -36,11 +36,15 @@ object UpdateManager {
     }
 
     fun checkAndPrompt(activity: Activity, installedVersion: String) {
+        toast(activity, "Verificando atualização (instalada: $installedVersion)...")
         io.execute {
             try {
                 val json = JSONObject(get("https://api.github.com/repos/$REPO/releases/latest"))
                 val tag = json.getString("tag_name").removePrefix("v")
-                if (tag == installedVersion) return@execute
+                if (tag == installedVersion) {
+                    toast(activity, "Já está na versão mais recente ($installedVersion)")
+                    return@execute
+                }
                 val assets = json.getJSONArray("assets")
                 var apkUrl: String? = null
                 for (i in 0 until assets.length()) {
@@ -48,7 +52,11 @@ object UpdateManager {
                     if (a.getString("name").startsWith(APK_PREFIX)) apkUrl = a.getString("browser_download_url")
                 }
                 val notes = json.optString("body", "").take(400)
-                val url = apkUrl ?: return@execute
+                val url = apkUrl
+                if (url == null) {
+                    toast(activity, "Release $tag sem APK da TV")
+                    return@execute
+                }
                 activity.runOnUiThread {
                     AlertDialog.Builder(activity)
                         .setTitle("Nova versão $tag")
@@ -57,8 +65,8 @@ object UpdateManager {
                         .setNegativeButton("Depois", null)
                         .show()
                 }
-            } catch (_: Exception) {
-                // Sem internet ou API indisponível: segue sem atualizar.
+            } catch (e: Exception) {
+                toast(activity, "Erro ao checar atualização: ${e.message ?: e.javaClass.simpleName}")
             }
         }
     }
