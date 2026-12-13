@@ -52,6 +52,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // Leitura dos links (raspagem estilo NewPipe) e player nativo de áudio.
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.24.2")
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
 }
 
 kotlin {
