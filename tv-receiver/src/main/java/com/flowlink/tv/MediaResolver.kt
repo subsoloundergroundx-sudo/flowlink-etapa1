@@ -24,10 +24,23 @@ object MediaResolver {
         }
     }
 
+    /** Segue redirecionamentos de links curtos de compartilhamento (ex.: on.soundcloud.com). */
+    private fun finalUrl(url: String): String = try {
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        conn.instanceFollowRedirects = true
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 10_000
+        conn.connect()
+        val resolved = conn.url.toString()
+        conn.disconnect()
+        resolved
+    } catch (_: Exception) { url }
+
     /** Uma faixa avulsa (vídeo, música ou álbum/faixa do Bandcamp). */
     fun resolveTrack(url: String, platform: String): Track {
         ensureInit()
-        val info = StreamInfo.getInfo(url)
+        val info = StreamInfo.getInfo(finalUrl(url))
         val audio = info.audioStreams.maxByOrNull { it.averageBitrate }
             ?: throw IllegalStateException("sem stream de áudio")
         return Track(
@@ -42,7 +55,7 @@ object MediaResolver {
     /** Lista as URLs das faixas de uma playlist (YouTube, SoundCloud). */
     fun listPlaylist(url: String): List<String> {
         ensureInit()
-        val info = PlaylistInfo.getInfo(url)
+        val info = PlaylistInfo.getInfo(finalUrl(url))
         return info.relatedItems.mapNotNull { it.url }
     }
 }

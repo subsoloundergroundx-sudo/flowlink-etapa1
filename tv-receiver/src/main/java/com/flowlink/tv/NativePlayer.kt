@@ -52,7 +52,16 @@ class NativePlayer(private val host: FrameLayout) {
         setTextColor(Color.parseColor("#808080")); textSize = 18f
     }
     private val fade = View(host.context).apply { setBackgroundColor(Color.TRANSPARENT) }
+    // Barra de progresso fininha, na cor da plataforma (azul Bandcamp, laranja SoundCloud, vermelho YouTube).
+    private val progress = View(host.context).apply { pivotX = 0f }
     private var accent = Color.parseColor("#8E8E93")
+    private val tick = object : Runnable {
+        override fun run() {
+            val d = exo.duration
+            if (d > 0) progress.scaleX = exo.currentPosition.toFloat() / d
+            ui.postDelayed(this, 500)
+        }
+    }
 
     init {
         host.removeAllViews()
@@ -65,6 +74,8 @@ class NativePlayer(private val host: FrameLayout) {
             addView(title); addView(sub); addView(nextLine)
         }
         host.addView(info, FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM))
+        host.addView(progress, FrameLayout.LayoutParams(-1, 6, Gravity.BOTTOM))
+        ui.post(tick)
         showIdle()
     }
 
@@ -119,13 +130,24 @@ class NativePlayer(private val host: FrameLayout) {
                 val bitmap = track.coverUrl?.let { loadBitmap(it) }
                 ui.post { showTrack(track, bitmap, i) }
             } catch (e: Exception) {
-                ui.post { sub.text = "erro ao ler o link: ${e.message ?: e.javaClass.simpleName}" }
+                // Não é uma faixa avulsa: pode ser álbum ou playlist (Bandcamp, SoundCloud, YouTube).
+                val expanded = try { MediaResolver.listPlaylist(url) } catch (_: Exception) { emptyList() }
+                ui.post {
+                    if (expanded.isNotEmpty()) {
+                        queue.removeAt(i)
+                        queue.addAll(i, expanded)
+                        playAt(i)
+                    } else {
+                        sub.text = "erro ao ler o link: ${e.message ?: e.javaClass.simpleName}"
+                    }
+                }
             }
         }
     }
 
     private fun showTrack(track: Track, bitmap: Bitmap?, i: Int) {
         accent = Platform.fromUrl(track.sourceUrl).accent
+        progress.setBackgroundColor(accent)
         fade.background = GradientDrawable(
             GradientDrawable.Orientation.BOTTOM_TOP,
             intArrayOf(Color.BLACK, Color.parseColor("#CC000000"), Color.TRANSPARENT),
