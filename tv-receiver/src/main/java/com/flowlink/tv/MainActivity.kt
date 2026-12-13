@@ -28,6 +28,11 @@ class MainActivity : AppCompatActivity() {
     private var sleepRunnable: Runnable? = null
     private lateinit var pairing: PairingClient
 
+    override fun onResume() {
+        super.onResume()
+        UpdateManager.resumePending(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }

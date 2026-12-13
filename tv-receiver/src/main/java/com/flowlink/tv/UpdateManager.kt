@@ -22,6 +22,19 @@ object UpdateManager {
     private const val APK_PREFIX = "flowlink-tv-"
     private val io = Executors.newSingleThreadExecutor()
 
+    @Volatile private var pending: File? = null
+
+    /** Ao voltar ao app, retoma a instalação que aguardava a permissão de fonte desconhecida. */
+    fun resumePending(activity: Activity) {
+        val file = pending ?: return
+        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) return
+        install(activity, file)
+    }
+
+    private fun toast(activity: Activity, msg: String) {
+        activity.runOnUiThread { android.widget.Toast.makeText(activity, msg, android.widget.Toast.LENGTH_LONG).show() }
+    }
+
     fun checkAndPrompt(activity: Activity, installedVersion: String) {
         io.execute {
             try {
@@ -56,18 +69,23 @@ object UpdateManager {
                 val file = File(activity.cacheDir, "update.apk")
                 URL(url).openStream().use { input -> file.outputStream().use { input.copyTo(it) } }
                 activity.runOnUiThread { install(activity, file) }
-            } catch (_: Exception) { }
+            } catch (e: Exception) {
+                toast(activity, "Falha ao baixar a atualização: ${e.message ?: e.javaClass.simpleName}")
+            }
         }
     }
 
     private fun install(activity: Activity, file: File) {
         // Android 8+: é preciso permitir "instalar apps desconhecidos" para este app.
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+            pending = file
+            toast(activity, "Ative 'Instalar apps desconhecidos' e volte ao FlowLink")
             val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${activity.packageName}"))
             activity.startActivity(settings)
             return
         }
+        pending = null
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")

@@ -31,6 +31,11 @@ class MainActivity : AppCompatActivity() {
     private var shuffle = false
     private var paired = false
 
+    override fun onResume() {
+        super.onResume()
+        UpdateManager.resumePending(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 

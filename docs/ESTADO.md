@@ -4,6 +4,18 @@ Repositório: https://github.com/subsoloundergroundx-sudo/flowlink-etapa1 (branc
 Pasta local: C:\Users\Administrator\FlowLink
 Chaves de assinatura (fora do repo): C:\Users\Administrator\FlowLink-secrets (release.jks + github-secrets.txt)
 
+## Dispositivos (instalação por ADB via Wi-Fi depuração)
+- TV: nome "Sala de estar", PHILIPS 4K SMART TV PH, Android 14, IP 192.168.1.4:5555
+- Celular: nome "Redmi Note 13", Redmi 23129RA5FL, Android 15, IP 192.168.1.2:5555
+- Comandos: `adb connect 192.168.1.4:5555` e `adb connect 192.168.1.2:5555`; depois `adb -s <IP:5555> install -r <apk>`.
+
+## Regras de trabalho (obrigatórias)
+- Compilação só pelo GitHub Actions. Nada de build local com Gradle. Push na main gera APK de teste; tag `v*` publica a Release, que é o que o app usa para atualizar.
+- Assinatura: os Secrets já estão cadastrados (ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). A CI assina as APKs com o mesmo release.jks. Sem a mesma assinatura o Android recusa a atualização.
+- Cada commit ou compilação: registrar neste arquivo o que foi feito, o que não foi feito, os problemas e o que falta.
+- Depois de cada compilação, instalar nas duas máquinas por ADB Wi-Fi para o usuário testar, e aguardar o relato.
+- Quando uma conversa nova começar: ler este arquivo antes de agir.
+
 ## Arquitetura
 - Dois apps no mesmo repo:
   - tv-receiver: TV Philips 4K (ADB 192.168.1.4:5555). Player nativo.
@@ -40,14 +52,24 @@ Chaves de assinatura (fora do repo): C:\Users\Administrator\FlowLink-secrets (re
 - YouTube, SoundCloud e Bandcamp pelo player nativo.
 - Bandcamp falhou nas versões anteriores. A v0.3.2 expande álbum/playlist e resolve links curtos.
 
+## Atualização automática (EM CORREÇÃO, não funciona ainda)
+Sintoma relatado: TV e celular não recebem a atualização; o processo fica parado mesmo com "fonte desconhecida" ativada.
+Causas identificadas no código (UpdateManager.kt, nas duas apps):
+- Erros de download e de instalação eram engolidos em silêncio (catch vazio). Agora aparecem em toast.
+- Ao pedir a permissão de fonte desconhecida, o app voltava sem retomar a instalação. Agora guarda o APK pendente e retoma no onResume (commit desta etapa, v0.3.4).
+- As Releases antigas saíam sem assinatura, e o Android recusa atualizar com assinatura diferente. Resolvido com os Secrets (pendência 4).
+Ainda a validar: instalação via ACTION_VIEW em Android TV (pode precisar de PackageInstaller).
+Testar: depois de instalar a v0.3.4 por ADB, pressionar "Atualizar" quando houver release mais nova e relatar o que aparece na tela.
+
 ## Pendências (ordem sugerida)
 1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp. Se falhar: `adb -s 192.168.1.4:5555 logcat -d -s FlowLinkNet:E FlowLinkJS:E` e a linha de baixo da TV ("erro ao ler o link...").
 2. Repetição da mesma música ao trocar de faixa. Corrigido no player nativo (commit 9466a5f: resoluções antigas são descartadas). Aguardando teste do usuário.
 3. Fila visual: capas em grade ou lista, reordenar faixas, adicionar na frente, aleatório. Pedido pelo usuário, ainda não feito.
-4. Cadastrar os Secrets no GitHub (ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) para a atualização pelo app funcionar.
-5. Sleep timer e fade-to-black: testar na TV.
-6. Playlist de músicas locais do celular (exige servidor de mídia): não iniciado.
-7. Crossfade: possível agora no player nativo (ExoPlayer), ainda não feito.
+4. [FEITO em 13/12/2026] Secrets cadastrados no GitHub. A CI assina as APKs.
+5. Atualização automática na TV e no celular: em correção (ver seção acima).
+6. Sleep timer e fade-to-black: testar na TV.
+7. Playlist de músicas locais do celular (exige servidor de mídia): não iniciado.
+8. Crossfade: possível agora no player nativo (ExoPlayer), ainda não feito.
 
 ## Observações
 - NewPipeExtractor raspa o YouTube, o que viola os termos de uso e quebra quando o site muda. Atualizar a biblioteca quando quebrar.
