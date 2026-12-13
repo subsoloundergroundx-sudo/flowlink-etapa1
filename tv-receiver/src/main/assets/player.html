@@ -8,7 +8,7 @@
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-weight: 300; overflow: hidden; }
   :root { --accent: #8E8E93; }
   #slot { position: absolute; inset: 0; }
-  #slot iframe, #slot > div { width: 100%; height: 100%; border: 0; }
+  #slot iframe { width: 100%; height: 100%; border: 0; }
   #info { position: absolute; left: 48px; bottom: 36px; font-size: 28px; letter-spacing: 0.5px; }
   #info small { display: block; font-size: 18px; opacity: 0.6; margin-top: 6px; }
   #bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); width: 100%; }
@@ -18,16 +18,14 @@
 <div id="slot"></div>
 <div id="info"><span id="title">FlowLink</span><small id="sub"></small></div>
 <div id="bar"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
-<script src="https://w.soundcloud.com/player/api.js"></script>
 <script>
   // Diagnóstico visível na TV: erros de JavaScript aparecem embaixo do título.
   window.onerror = function (msg, src, line) {
     document.getElementById("sub").textContent = "erro: " + msg + " (linha " + line + ")";
   };
 
-  // Fila e estado. Os itens chegam do celular como {platform, url, title, embed}.
-  const fl = { queue: [], index: -1, shuffle: false, yt: null, sc: null, volume: 80 };
+  // Fila e estado. Itens do celular: {platform, url, title, embed}.
+  const fl = { queue: [], index: -1, shuffle: false, frame: null, current: null, volume: 80 };
   const ACCENT = { soundcloud: "#FF5500", bandcamp: "#1DA0C3", youtube: "#FF0000" };
   const slot = document.getElementById("slot");
 
@@ -47,45 +45,65 @@
     return m ? m[1] : null;
   }
 
+  // Comandos para o player embutido via postMessage (sem script externo).
+  function ytCommand(func, args) {
+    if (fl.frame && fl.frame.contentWindow)
+      fl.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: func, args: args || [] }), "*");
+  }
+  function scCommand(method, value) {
+    if (fl.frame && fl.frame.contentWindow)
+      fl.frame.contentWindow.postMessage(JSON.stringify(value === undefined ? { method: method } : { method: method, value: value }), "*");
+  }
+
   function playCurrent() {
     const item = fl.queue[fl.index];
     if (!item) return;
-    fl.yt = null; fl.sc = null;
+    fl.current = item;
     setAccent(item.platform);
     setInfo(item.title || item.url, item.platform);
     slot.innerHTML = "";
+    const frame = document.createElement("iframe");
+    frame.allow = "autoplay; encrypted-media; fullscreen";
+    fl.frame = frame;
+
     if (item.platform === "youtube") {
       const list = youtubeList(item.url);
       const vid = youtubeId(item.url);
-      const div = document.createElement("div");
-      div.id = "ytplayer";
-      slot.appendChild(div);
-      fl.yt = new YT.Player("ytplayer", {
-        width: "100%", height: "100%",
-        playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1,
-          ...(list ? { listType: "playlist", list: list } : {}) },
-        videoId: list ? undefined : vid,
-        events: {
-          onReady: (e) => { e.target.setVolume(fl.volume); e.target.playVideo(); },
-          onStateChange: (e) => { if (e.data === 0 && !list) next(); }
-        }
-      });
+      const target = list ? "videoseries?list=" + list : vid;
+      frame.src = "https://www.youtube.com/embed/" + target +
+        (target.indexOf("?") >= 0 ? "&" : "?") +
+        "autoplay=1&enablejsapi=1&playsinline=1&rel=0&origin=" + encodeURIComponent(location.origin);
+      frame.onload = function () {
+        frame.contentWindow.postMessage(JSON.stringify({ event: "listening" }), "*");
+        ytCommand("setVolume", [fl.volume]);
+      };
     } else if (item.platform === "soundcloud") {
-      const iframe = document.createElement("iframe");
-      iframe.allow = "autoplay";
-      iframe.src = "https://w.soundcloud.com/player/?url=" + encodeURIComponent(item.url) +
+      frame.src = "https://w.soundcloud.com/player/?url=" + encodeURIComponent(item.url) +
         "&auto_play=true&show_artwork=false&visual=false";
-      slot.appendChild(iframe);
-      fl.sc = SC.Widget(iframe);
-      fl.sc.bind(SC.Widget.Events.READY, () => { fl.sc.setVolume(fl.volume); fl.sc.play(); });
-      fl.sc.bind(SC.Widget.Events.FINISH, () => next());
+      frame.onload = function () {
+        scCommand("addEventListener", "finish");
+        scCommand("setVolume", fl.volume);
+        scCommand("play");
+      };
     } else if (item.platform === "bandcamp") {
-      // O embed do Bandcamp é resolvido pelo app antes (item.embed). Sem evento de fim.
-      const iframe = document.createElement("iframe");
-      iframe.src = item.embed;
-      slot.appendChild(iframe);
+      // O embed do Bandcamp é resolvido pelo celular (item.embed). Sem evento de fim.
+      frame.src = item.embed || "about:blank";
     }
+    slot.appendChild(frame);
   }
+
+  // Fim da faixa avança a fila. Playlists do YouTube avançam sozinhas, então só avulsas contam.
+  window.addEventListener("message", function (e) {
+    if (e.origin.indexOf("youtube") >= 0) {
+      let data;
+      try { data = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch (_) { return; }
+      if (data && data.event === "infoDelivery" && data.info && data.info.playerState === 0) {
+        if (fl.current && !youtubeList(fl.current.url)) next();
+      }
+    } else if (e.origin.indexOf("soundcloud") >= 0) {
+      if (String(e.data).indexOf("finish") >= 0) next();
+    }
+  });
 
   function next() {
     if (!fl.queue.length) return;
@@ -107,7 +125,10 @@
   // Ponto de entrada chamado pelo app Android: window.fl.handle(JSON).
   fl.handle = function (raw) {
     const msg = JSON.parse(raw);
-    setInfo("FlowLink", "recebido: " + msg.action + " (" + ((msg.items || []).length || 0) + " itens)");
+    setInfo(fl.current ? (fl.current.title || fl.current.url) : "FlowLink",
+      "recebido: " + msg.action + (msg.items ? " (" + msg.items.length + " itens)" : ""));
+    const isYt = fl.current && fl.current.platform === "youtube";
+    const isSc = fl.current && fl.current.platform === "soundcloud";
     switch (msg.action) {
       case "set_queue":
         fl.queue = msg.items || [];
@@ -123,23 +144,23 @@
       case "next": next(); break;
       case "prev": prev(); break;
       case "play":
-        if (fl.yt) fl.yt.playVideo();
-        if (fl.sc) fl.sc.play();
+        if (isYt) ytCommand("playVideo");
+        if (isSc) scCommand("play");
         break;
       case "pause":
-        if (fl.yt) fl.yt.pauseVideo();
-        if (fl.sc) fl.sc.pause();
+        if (isYt) ytCommand("pauseVideo");
+        if (isSc) scCommand("pause");
         break;
       case "volume":
         fl.volume = msg.value;
-        if (fl.yt) fl.yt.setVolume(msg.value);
-        if (fl.sc) fl.sc.setVolume(msg.value);
+        if (isYt) ytCommand("setVolume", [msg.value]);
+        if (isSc) scCommand("setVolume", msg.value);
         break;
       case "shuffle":
         fl.shuffle = !!msg.value;
         break;
       case "clear":
-        fl.queue = []; fl.index = -1; slot.innerHTML = "";
+        fl.queue = []; fl.index = -1; fl.current = null; slot.innerHTML = "";
         setInfo("FlowLink", "fila vazia");
         break;
     }
