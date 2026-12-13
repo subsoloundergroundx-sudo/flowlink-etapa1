@@ -57,7 +57,9 @@ class MainActivity : AppCompatActivity() {
         root.addView(blackout, FrameLayout.LayoutParams(-1, -1))
 
         setContentView(root)
-        web.loadUrl("file:///android_asset/player.html")
+        // Origem https: o YouTube recusa embed a partir de file:// (erro 153).
+        val playerHtml = assets.open("player.html").bufferedReader().use { it.readText() }
+        web.loadDataWithBaseURL("https://flowlink.local/", playerHtml, "text/html", "utf-8", null)
 
         pairing = PairingClient(
             onCode = { code -> runOnUiThread { status.text = screenText("\nCódigo: $code") } },
