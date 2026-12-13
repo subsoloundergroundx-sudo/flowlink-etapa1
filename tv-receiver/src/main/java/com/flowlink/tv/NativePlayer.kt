@@ -29,6 +29,9 @@ class NativePlayer(private val host: FrameLayout) {
     private val tracks = mutableListOf<Track>()     // faixas já resolvidas
     private var index = -1
     private var shuffle = false
+    // Geração da troca de faixa: resultados de resolução antigos são descartados,
+    // evitando que uma faixa anterior toque por cima da atual ou gere repetição.
+    private var gen = 0
 
     private val exo: ExoPlayer = ExoPlayer.Builder(host.context).build().apply {
         addListener(object : Player.Listener {
@@ -114,6 +117,7 @@ class NativePlayer(private val host: FrameLayout) {
     }
 
     fun clear() {
+        gen++
         exo.stop(); queue.clear(); tracks.clear(); index = -1
         showIdle()
     }
@@ -123,16 +127,18 @@ class NativePlayer(private val host: FrameLayout) {
         index = i
         val url = queue[i]
         val platform = Platform.fromUrl(url).key
+        val myGen = ++gen
         sub.text = "carregando..."
         io.execute {
             try {
                 val track = MediaResolver.resolveTrack(url, platform)
                 val bitmap = track.coverUrl?.let { loadBitmap(it) }
-                ui.post { showTrack(track, bitmap, i) }
+                ui.post { if (myGen == gen) showTrack(track, bitmap, i) }
             } catch (e: Exception) {
                 // Não é uma faixa avulsa: pode ser álbum ou playlist (Bandcamp, SoundCloud, YouTube).
                 val expanded = try { MediaResolver.listPlaylist(url) } catch (_: Exception) { emptyList() }
                 ui.post {
+                    if (myGen != gen) return@post
                     if (expanded.isNotEmpty()) {
                         queue.removeAt(i)
                         queue.addAll(i, expanded)
