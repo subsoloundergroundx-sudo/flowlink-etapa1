@@ -42,7 +42,7 @@ Chaves de assinatura (fora do repo): C:\Users\Administrator\FlowLink-secrets (re
 
 ## Pendências (ordem sugerida)
 1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp. Se falhar: `adb -s 192.168.1.4:5555 logcat -d -s FlowLinkNet:E FlowLinkJS:E` e a linha de baixo da TV ("erro ao ler o link...").
-2. Repetição da mesma música ao trocar de faixa (reportado no player WebView). Checar no player nativo.
+2. Repetição da mesma música ao trocar de faixa. Corrigido no player nativo (commit 9466a5f: resoluções antigas são descartadas). Aguardando teste do usuário.
 3. Fila visual: capas em grade ou lista, reordenar faixas, adicionar na frente, aleatório. Pedido pelo usuário, ainda não feito.
 4. Cadastrar os Secrets no GitHub (ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) para a atualização pelo app funcionar.
 5. Sleep timer e fade-to-black: testar na TV.
