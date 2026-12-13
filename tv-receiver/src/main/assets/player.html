@@ -21,6 +21,11 @@
 <script src="https://www.youtube.com/iframe_api"></script>
 <script src="https://w.soundcloud.com/player/api.js"></script>
 <script>
+  // Diagnóstico visível na TV: erros de JavaScript aparecem embaixo do título.
+  window.onerror = function (msg, src, line) {
+    document.getElementById("sub").textContent = "erro: " + msg + " (linha " + line + ")";
+  };
+
   // Fila e estado. Os itens chegam do celular como {platform, url, title, embed}.
   const fl = { queue: [], index: -1, shuffle: false, yt: null, sc: null, volume: 80 };
   const ACCENT = { soundcloud: "#FF5500", bandcamp: "#1DA0C3", youtube: "#FF0000" };
@@ -102,6 +107,7 @@
   // Ponto de entrada chamado pelo app Android: window.fl.handle(JSON).
   fl.handle = function (raw) {
     const msg = JSON.parse(raw);
+    setInfo("FlowLink", "recebido: " + msg.action + " (" + ((msg.items || []).length || 0) + " itens)");
     switch (msg.action) {
       case "set_queue":
         fl.queue = msg.items || [];
