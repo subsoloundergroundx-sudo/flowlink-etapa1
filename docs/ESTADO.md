@@ -67,6 +67,14 @@ Status (13/12/2026, 17h30) — ATUALIZAÇÃO AUTOMÁTICA FUNCIONANDO:
 - Pendente: testar o ciclo com uma release mais nova (v0.3.7) para ver o diálogo "Nova versão" aparecer na TV.
 - Pasta "Merchandising" não encontrada no repo, em docs/, nem nas issues/branches. Aguardando o usuário indicar onde está.
 
+## Busca e links (v0.4.0, 14/12/2026)
+- Busca pelo celular (caixa de pesquisa + botões YouTube, SoundCloud, Bandcamp). Os resultados aparecem no celular e também na TV (painel embaixo da tela, 60 s). Tocar um resultado adiciona à fila.
+- NewPipeExtractor atualizado de v0.24.2 para v0.27.1.
+- Logs do player com tag `FlowLinkNet` (busca e falhas de faixa/playlist).
+- Testado (ponta a ponta, ADB): pareamento, busca no SoundCloud ("lofi") com 8+ resultados na TV, resultado tocado com áudio ativo na TV (AudioTrack started, uid do com.flowlink.tv).
+- NÃO testado ainda: colar um link de PLAYLIST do SoundCloud na caixa de link e ver se a fila toca a primeira faixa. Se falhar: `adb -s 192.168.1.4:5555 logcat -d -s FlowLinkNet:E`.
+- Protocolo: a TV manda `search_results` pelo servidor (relay), e o celular desembrulha duas camadas de relay.
+
 ## Pendências (ordem sugerida)
 1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp. Se falhar: `adb -s 192.168.1.4:5555 logcat -d -s FlowLinkNet:E FlowLinkJS:E` e a linha de baixo da TV ("erro ao ler o link...").
 2. Repetição da mesma música ao trocar de faixa. Corrigido no player nativo (commit 9466a5f: resoluções antigas são descartadas). Aguardando teste do usuário.
