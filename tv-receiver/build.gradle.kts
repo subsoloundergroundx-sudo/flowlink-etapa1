@@ -53,7 +53,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     // Leitura dos links (raspagem estilo NewPipe) e player nativo de áudio.
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.24.2")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
 }
 

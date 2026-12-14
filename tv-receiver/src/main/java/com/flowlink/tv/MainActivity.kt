@@ -58,6 +58,16 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(blackout, FrameLayout.LayoutParams(-1, -1))
 
+        // Painel de resultados da busca (aparece por cima do player por um minuto).
+        results = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            setBackgroundColor(0xCC000000.toInt())
+            setPadding(40, 28, 40, 28)
+            visibility = View.GONE
+        }
+        root.addView(results, FrameLayout.LayoutParams(-1, -2).apply { gravity = android.view.Gravity.BOTTOM })
+
         setContentView(root)
 
         pairing = PairingClient(
@@ -68,6 +78,39 @@ class MainActivity : AppCompatActivity() {
         )
         pairing.start()
         UpdateManager.checkAndPrompt(this, BuildConfig.VERSION_NAME)
+    }
+
+    private lateinit var results: TextView
+    private val hideResults = Runnable { results.visibility = View.GONE }
+
+    private fun showResults(text: String) {
+        results.text = text
+        results.visibility = View.VISIBLE
+        handler.removeCallbacks(hideResults)
+        handler.postDelayed(hideResults, 60_000L)
+    }
+
+    /** Pesquisa pedida pelo celular: mostra os resultados na TV e devolve a lista ao celular. */
+    private fun runSearch(cmd: JSONObject) {
+        val query = cmd.optString("query").trim()
+        val platform = cmd.optString("platform", "youtube")
+        if (query.isBlank()) return
+        showResults("Buscando \"$query\" em $platform...")
+        Thread {
+            try {
+                val items = MediaResolver.search(query, platform)
+                val text = if (items.isEmpty()) "Nenhum resultado para \"$query\""
+                    else items.take(8).mapIndexed { i, it -> "${i + 1}. ${it.title}" + (if (it.uploader.isNotBlank()) " — ${it.uploader}" else "") }.joinToString("\n")
+                val arr = JSONArray()
+                items.forEach { arr.put(JSONObject().put("title", it.title).put("url", it.url).put("uploader", it.uploader)) }
+                runOnUiThread { showResults(text) }
+                pairing.sendToPhone(JSONObject().put("type", "search_results").put("platform", platform).put("query", query).put("items", arr))
+            } catch (e: Exception) {
+                android.util.Log.e("FlowLinkNet", "busca falhou: $query ($platform)", e)
+                runOnUiThread { showResults("Erro na busca ($platform): ${e.message ?: e.javaClass.simpleName}") }
+                pairing.sendToPhone(JSONObject().put("type", "search_results").put("platform", platform).put("query", query).put("error", e.message ?: "erro"))
+            }
+        }.start()
     }
 
     /** Tela de estado: "FlowLink" grande em cima e a mensagem abaixo, menor. */
@@ -93,6 +136,7 @@ class MainActivity : AppCompatActivity() {
                 showPlayer()
                 routePlayer(cmd)
             }
+            "search" -> runSearch(cmd)
             "sleep" -> scheduleSleep(cmd.optLong("minutes", 30L))
             "fade" -> fadeToBlack(cmd.optLong("durationMs", 4000L))
             "fade_in" -> fadeIn(cmd.optLong("durationMs", 2000L))

@@ -135,8 +135,12 @@ class NativePlayer(private val host: FrameLayout) {
                 val bitmap = track.coverUrl?.let { loadBitmap(it) }
                 ui.post { if (myGen == gen) showTrack(track, bitmap, i) }
             } catch (e: Exception) {
+                android.util.Log.e("FlowLinkNet", "faixa avulsa falhou, tentando playlist: $url", e)
                 // Não é uma faixa avulsa: pode ser álbum ou playlist (Bandcamp, SoundCloud, YouTube).
-                val expanded = try { MediaResolver.listPlaylist(url) } catch (_: Exception) { emptyList() }
+                val expanded = try { MediaResolver.listPlaylist(url) } catch (pe: Exception) {
+                    android.util.Log.e("FlowLinkNet", "playlist também falhou: $url", pe)
+                    emptyList()
+                }
                 ui.post {
                     if (myGen != gen) return@post
                     if (expanded.isNotEmpty()) {

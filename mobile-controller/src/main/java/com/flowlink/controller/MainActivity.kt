@@ -24,6 +24,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pairing: PairingClient
     private lateinit var status: TextView
     private lateinit var queueView: TextView
+    private lateinit var resultsBox: LinearLayout
     private lateinit var shuffleBtn: Button
     private val io = Executors.newSingleThreadExecutor()
     private val ui = Handler(Looper.getMainLooper())
@@ -63,6 +64,11 @@ class MainActivity : AppCompatActivity() {
 
         shuffleBtn = button("Aleatório: não") { toggleShuffle() }
 
+        val searchInput = EditText(this).apply {
+            hint = "Pesquisar música ou vídeo"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+        }
+        resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
@@ -72,6 +78,14 @@ class MainActivity : AppCompatActivity() {
             addView(button("Parear") { pairing.join(codeInput.text.toString().trim()) })
             addView(linkInput)
             addView(button("Adicionar à fila") { addLink(linkInput.text.toString().trim()); linkInput.setText("") })
+            addView(searchInput)
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button("YouTube") { search("youtube", searchInput.text.toString().trim()) })
+                addView(button("SoundCloud") { search("soundcloud", searchInput.text.toString().trim()) })
+                addView(button("Bandcamp") { search("bandcamp", searchInput.text.toString().trim()) })
+            })
+            addView(resultsBox)
             addView(ScrollView(this@MainActivity).apply { addView(queueView) })
             addView(button("Tocar fila") { sendQueue() })
             addView(LinearLayout(this@MainActivity).apply {
@@ -91,7 +105,11 @@ class MainActivity : AppCompatActivity() {
 
         pairing = PairingClient(
             onJoined = { ui.post { paired = true; status.text = "FlowLink\nPareado com a TV"; sendQueue() } },
-            onMessage = { },
+            onMessage = { raw ->
+                // O servidor embrulha a mensagem da TV em outro "relay": desembrulha as duas camadas.
+                val msg = if (raw.optString("type") == "relay") raw.optJSONObject("payload") ?: raw else raw
+                if (msg.optString("type") == "search_results") ui.post { showSearchResults(msg) }
+            },
             onStatus = { s -> ui.post { if (!paired) status.text = "FlowLink\n$s" } },
         )
 
@@ -139,6 +157,38 @@ class MainActivity : AppCompatActivity() {
             Regex("""og:video"\s+content="(https://bandcamp\.com/EmbeddedPlayer/[^"]+)"""")
                 .find(html)?.groupValues?.get(1) ?: ""
         } catch (_: Exception) { "" }
+    }
+
+    /** Pede à TV uma pesquisa; a TV mostra os resultados e devolve a lista para cá. */
+    private fun search(platform: String, query: String) {
+        if (!paired) { status.text = "FlowLink\nPareie com a TV primeiro"; return }
+        if (query.isBlank()) return
+        resultsBox.removeAllViews()
+        resultsBox.addView(TextView(this).apply { setTextColor(Color.WHITE); text = "Buscando \"$query\"..." })
+        pairing.send(JSONObject().put("type", "search").put("query", query).put("platform", platform))
+    }
+
+    private fun showSearchResults(payload: JSONObject) {
+        resultsBox.removeAllViews()
+        val err = payload.optString("error")
+        if (err.isNotBlank()) {
+            resultsBox.addView(TextView(this).apply { setTextColor(Color.parseColor("#FF8888")); text = "Erro na busca: $err" })
+            return
+        }
+        val arr = payload.optJSONArray("items") ?: JSONArray()
+        if (arr.length() == 0) {
+            resultsBox.addView(TextView(this).apply { setTextColor(Color.WHITE); text = "Nenhum resultado" })
+            return
+        }
+        for (i in 0 until arr.length()) {
+            val r = arr.getJSONObject(i)
+            val title = r.optString("title"); val uploader = r.optString("uploader"); val url = r.optString("url")
+            resultsBox.addView(Button(this).apply {
+                isAllCaps = false
+                text = if (uploader.isNotBlank()) "$title — $uploader" else title
+                setOnClickListener { addLink(url) }
+            })
+        }
     }
 
     private fun sendQueue() {

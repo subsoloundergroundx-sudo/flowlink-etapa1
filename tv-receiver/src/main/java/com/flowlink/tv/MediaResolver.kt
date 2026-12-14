@@ -1,8 +1,15 @@
 package com.flowlink.tv
 
 import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
+import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+
+/** Resultado de uma busca: título, link para tocar (vídeo, faixa ou playlist) e quem publicou. */
+data class SearchItem(val title: String, val url: String, val uploader: String)
 
 /** Uma faixa pronta para tocar: título, capa e o áudio direto da plataforma (sem anúncios). */
 data class Track(
@@ -57,5 +64,24 @@ object MediaResolver {
         ensureInit()
         val info = PlaylistInfo.getInfo(finalUrl(url))
         return info.relatedItems.mapNotNull { it.url }
+    }
+
+    /** Busca no YouTube, SoundCloud ou Bandcamp pela raspagem do NewPipe. */
+    fun search(query: String, platform: String): List<SearchItem> {
+        ensureInit()
+        val service = when (platform) {
+            "soundcloud" -> ServiceList.SoundCloud
+            "bandcamp" -> ServiceList.Bandcamp
+            else -> ServiceList.YouTube
+        }
+        val handler = service.searchQHFactory.fromQuery(query, emptyList(), "")
+        val info = SearchInfo.getInfo(service, handler)
+        return info.relatedItems.mapNotNull { item ->
+            when (item) {
+                is StreamInfoItem -> SearchItem(item.name ?: "", item.url ?: return@mapNotNull null, item.uploaderName ?: "")
+                is PlaylistInfoItem -> SearchItem(item.name ?: "", item.url ?: return@mapNotNull null, item.uploaderName ?: "")
+                else -> null
+            }
+        }.take(15)
     }
 }

@@ -52,6 +52,11 @@ class PairingClient(
         })
     }
 
+    /** Envia uma mensagem da TV para o celular pelo servidor (ex.: resultados de busca). */
+    fun sendToPhone(payload: JSONObject) {
+        socket?.send(JSONObject().put("type", "relay").put("payload", payload).toString())
+    }
+
     fun stop() {
         socket?.close(1000, "tv encerrou")
         socket = null
