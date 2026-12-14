@@ -75,8 +75,15 @@ Status (13/12/2026, 17h30) — ATUALIZAÇÃO AUTOMÁTICA FUNCIONANDO:
 - NÃO testado ainda: colar um link de PLAYLIST do SoundCloud na caixa de link e ver se a fila toca a primeira faixa. Se falhar: `adb -s 192.168.1.4:5555 logcat -d -s FlowLinkNet:E`.
 - Protocolo: a TV manda `search_results` pelo servidor (relay), e o celular desembrulha duas camadas de relay.
 
+## Tocar agora (v0.4.1, 14/12/2026)
+- Implementado: `play_now` na TV (NativePlayer.playNow: entra logo depois da faixa atual e troca na hora) e botão "Tocar agora" no celular (caixa de link e resultados da busca).
+- Instalado na TV e no celular (0.4.1).
+- Teste ADB, uma rodada: pareamento ok, resultado do YouTube selecionado, processo da TV vivo. Mas sem áudio ativo na TV depois, sem logs FlowLinkNet, e a busca do SoundCloud não retornou resultados no celular nessa rodada (na rodada anterior retornou).
+- Pendente: confirmar pelo usuário o que aparece na TV ao tocar (ver faixa? erro? silêncio?) e reavaliar o fluxo do play_now.
+- Atenção: a TV às vezes perde o foco para o player do Google TV (com.google.android.tv.inputplayer) e fecha o app. Se acontecer de novo, investigar.
+
 ## Pendências (ordem sugerida)
-1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp. Se falhar: `adb -s 192.168.1.4:5555 logcat -d -s FlowLinkNet:E FlowLinkJS:E` e a linha de baixo da TV ("erro ao ler o link...").
+1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp.
 2. Repetição da mesma música ao trocar de faixa. Corrigido no player nativo (commit 9466a5f: resoluções antigas são descartadas). Aguardando teste do usuário.
 3. Fila visual: capas em grade ou lista, reordenar faixas, adicionar na frente, aleatório. Pedido pelo usuário, ainda não feito.
 4. [FEITO em 13/12/2026] Secrets cadastrados no GitHub. A CI assina as APKs.
