@@ -79,7 +79,9 @@ Status (13/12/2026, 17h30) — ATUALIZAÇÃO AUTOMÁTICA FUNCIONANDO:
 - Implementado: `play_now` na TV (NativePlayer.playNow: entra logo depois da faixa atual e troca na hora) e botão "Tocar agora" no celular (caixa de link e resultados da busca).
 - Instalado na TV e no celular (0.4.1).
 - Teste ADB, uma rodada: pareamento ok, resultado do YouTube selecionado, processo da TV vivo. Mas sem áudio ativo na TV depois, sem logs FlowLinkNet, e a busca do SoundCloud não retornou resultados no celular nessa rodada (na rodada anterior retornou).
-- Pendente: confirmar pelo usuário o que aparece na TV ao tocar (ver faixa? erro? silêncio?) e reavaliar o fluxo do play_now.
+- BUG CONFIRMADO (14/12/2026): ao trocar uma faixa com "Tocar agora" enquanto outra já toca, o app da TV some. O topo da tela vira `com.google.android.tv.inputplayer/.player.PassthroughPlayerActivity` (player do próprio Google TV), que fecha o FlowLink. Não é crash (sem FATAL) nem sessão de mídia (o app não usa MediaSession). A primeira faixa, quando nada tocava, funcionou com áudio ativo.
+- Próximo passo para tentar: rodar o player como serviço em primeiro plano com notificação (MediaPlaybackService), para a TV tratar o app como player ativo, e não deixar o sistema abrir o player dele por cima. Confirmar antes com o usuário, porque é mudança estrutural.
+- Problema de ADB: a lista de dispositivos ficou vazia quando o usuário mexeu na depuração Wi-Fi. `adb connect 192.168.1.4:5555` e `adb connect 192.168.1.2:5555` resolveram.
 - Atenção: a TV às vezes perde o foco para o player do Google TV (com.google.android.tv.inputplayer) e fecha o app. Se acontecer de novo, investigar.
 
 ## Pendências (ordem sugerida)
