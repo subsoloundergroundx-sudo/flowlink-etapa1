@@ -107,6 +107,19 @@ class NativePlayer(private val host: FrameLayout) {
         playAt((index + 1) % queue.size)
     }
 
+    /** Toca esta faixa agora: entra logo depois da atual na fila e troca imediatamente. */
+    fun playNow(url: String) {
+        android.util.Log.i("FlowLinkNet", "tocar agora: $url")
+        if (queue.isEmpty() || index < 0) {
+            queue.add(url)
+            playAt(queue.size - 1)
+        } else {
+            val at = index + 1
+            queue.add(at, url)
+            playAt(at)
+        }
+    }
+
     fun prev() {
         if (queue.isEmpty()) return
         playAt((index - 1 + queue.size) % queue.size)

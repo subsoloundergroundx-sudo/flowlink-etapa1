@@ -78,6 +78,7 @@ class MainActivity : AppCompatActivity() {
             addView(button("Parear") { pairing.join(codeInput.text.toString().trim()) })
             addView(linkInput)
             addView(button("Adicionar à fila") { addLink(linkInput.text.toString().trim()); linkInput.setText("") })
+            addView(button("Tocar agora") { playNow(linkInput.text.toString().trim()); linkInput.setText("") })
             addView(searchInput)
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -159,6 +160,18 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { "" }
     }
 
+    /** Toca agora: a TV põe a faixa logo depois da atual e troca na hora (sem esperar a fila). */
+    private fun playNow(url: String) {
+        if (url.isBlank()) return
+        val platform = Platform.fromUrl(url)
+        if (platform == Platform.OTHER) { status.text = "FlowLink\nLink não suportado"; return }
+        if (!paired) { status.text = "FlowLink\nPareie com a TV primeiro"; return }
+        val item = JSONObject().put("platform", platform.key).put("url", url).put("embed", "")
+        queue.add(item)
+        refreshQueue()
+        pairing.send(JSONObject().put("type", "player").put("action", "play_now").put("item", item))
+    }
+
     /** Pede à TV uma pesquisa; a TV mostra os resultados e devolve a lista para cá. */
     private fun search(platform: String, query: String) {
         if (!paired) { status.text = "FlowLink\nPareie com a TV primeiro"; return }
@@ -186,7 +199,7 @@ class MainActivity : AppCompatActivity() {
             resultsBox.addView(Button(this).apply {
                 isAllCaps = false
                 text = if (uploader.isNotBlank()) "$title — $uploader" else title
-                setOnClickListener { addLink(url) }
+                setOnClickListener { playNow(url) }
             })
         }
     }

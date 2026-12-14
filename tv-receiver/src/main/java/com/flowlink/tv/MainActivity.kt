@@ -150,6 +150,7 @@ class MainActivity : AppCompatActivity() {
                 val urls = (0 until arr.length()).map { arr.getJSONObject(it).optString("url") }.filter { it.isNotBlank() }
                 native.setQueue(urls, cmd.optBoolean("shuffle", false))
             }
+            "play_now" -> cmd.optJSONObject("item")?.optString("url")?.takeIf { it.isNotBlank() }?.let { native.playNow(it) }
             "add" -> cmd.optJSONObject("item")?.optString("url")?.takeIf { it.isNotBlank() }?.let { native.add(it) }
             "next" -> native.next()
             "prev" -> native.prev()
