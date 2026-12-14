@@ -60,11 +60,12 @@ Causas identificadas no código (UpdateManager.kt, nas duas apps):
 - As Releases antigas saíam sem assinatura, e o Android recusa atualizar com assinatura diferente. Resolvido com os Secrets (pendência 4).
 Ainda a validar: instalação via ACTION_VIEW em Android TV (pode precisar de PackageInstaller).
 Testar: depois de instalar a v0.3.4 por ADB, pressionar "Atualizar" quando houver release mais nova e relatar o que aparece na tela.
-Status (13/12/2026, 17h45):
-- Celular: ATUALIZOU SOZINHO para 0.3.5 pelo app (fluxo de atualização funcionou no celular).
-- TV: continua em 0.3.4. Release v0.3.6 publicada (CI, assinada). Instalação via ADB falhou porque a TV não responde na porta 5555 (ARP ainda mostra 192.168.1.4, mas sem resposta: provavelmente em standby). Para instalar: acordar a TV, `adb connect 192.168.1.4:5555` e repetir `adb push` + `pm install -r`.
-- Celular fora da rede ADB (não aparece no ARP). Para reconectar: ver se o Wi-Fi depuração está ativo e o IP (pode ter mudado de 192.168.1.2).
-- v0.3.6 traz toasts em cada etapa da checagem de atualização ("Verificando...", "Já está na versão mais recente", erros). Serve para diagnosticar a TV, onde o diálogo não aparecia. Remover os toasts de "Verificando" depois do teste.
+Status (13/12/2026, 17h30) — ATUALIZAÇÃO AUTOMÁTICA FUNCIONANDO:
+- Celular: 0.3.5 -> 0.3.6 pelo próprio app (diálogo "Quer atualizar esse app?" do sistema apareceu e a instalação concluiu).
+- TV: instalada 0.3.6 via ADB (push + pm install -r). Ao abrir, mostra "Já está na versão mais recente (0.3.6)": a checagem na API do GitHub funciona na TV.
+- Os toasts de "Verificando atualização..." devem ser removidos depois do teste (diagnóstico).
+- Pendente: testar o ciclo com uma release mais nova (v0.3.7) para ver o diálogo "Nova versão" aparecer na TV.
+- Pasta "Merchandising" não encontrada no repo, em docs/, nem nas issues/branches. Aguardando o usuário indicar onde está.
 
 ## Pendências (ordem sugerida)
 1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp. Se falhar: `adb -s 192.168.1.4:5555 logcat -d -s FlowLinkNet:E FlowLinkJS:E` e a linha de baixo da TV ("erro ao ler o link...").
