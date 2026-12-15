@@ -165,6 +165,19 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onClick() }
         }
 
+        // Botão de uma plataforma: cor de destaque dela (topo claro, base escura), com relevo.
+        fun platformButton(label: String, accent: String, dark: String, onClick: () -> Unit) = Button(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            isAllCaps = false
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor(accent), Color.parseColor(dark))).apply {
+                cornerRadius = 14f
+                setStroke(3, Color.parseColor("#000000"))
+            }
+            setOnClickListener { onClick() }
+        }
+
         shuffleBtn = button("Aleatório: não") { toggleShuffle() }
 
         setupControls()
@@ -188,9 +201,9 @@ class MainActivity : AppCompatActivity() {
             addView(searchInput)
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(button("YouTube") { search("youtube", searchInput.text.toString().trim()) })
-                addView(button("SoundCloud") { search("soundcloud", searchInput.text.toString().trim()) })
-                addView(button("Bandcamp") { search("bandcamp", searchInput.text.toString().trim()) })
+                addView(platformButton("YouTube", "#FF0000", "#8B0000") { search("youtube", searchInput.text.toString().trim()) })
+                addView(platformButton("SoundCloud", "#FF5500", "#7A2E00") { search("soundcloud", searchInput.text.toString().trim()) })
+                addView(platformButton("Bandcamp", "#1DA0C3", "#0E5566") { search("bandcamp", searchInput.text.toString().trim()) })
             })
             addView(resultsBox)
             addView(ScrollView(this@MainActivity).apply { addView(queueView) })
