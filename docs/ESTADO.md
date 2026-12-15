@@ -84,6 +84,19 @@ Status (13/12/2026, 17h30) — ATUALIZAÇÃO AUTOMÁTICA FUNCIONANDO:
 - Problema de ADB: a lista de dispositivos ficou vazia quando o usuário mexeu na depuração Wi-Fi. `adb connect 192.168.1.4:5555` e `adb connect 192.168.1.2:5555` resolveram.
 - Atenção: a TV às vezes perde o foco para o player do Google TV (com.google.android.tv.inputplayer) e fecha o app. Se acontecer de novo, investigar.
 
+## Relato do usuário (14/12/2026, depois da v0.4.2)
+- Funcionou: a faixa do Bandcamp tocou pela busca.
+- NÃO funciona: a fila não avança para a próxima faixa (Bandcamp tocou e não passou). Um link de música do SoundCloud colocado na fila também não tocou.
+- Ao sair do app e voltar para o HDMI, a música continua tocando em segundo plano (ok, esperado com o serviço em primeiro plano).
+- Pedido: notificação na barra do Android (controle de reprodução pelo celular).
+- Pedido: sincronização em tempo real do progresso entre celular e TV. Avançar/voltar no celular move a TV, e a TV informa o progresso para o celular. Pausar/tocar nos dois lados.
+- PlaybackService (v0.4.2) já está no ar: o topo da tela da TV ficou no próprio FlowLink (MainActivity) durante a troca de faixa, sem o PassthroughPlayerActivity. Sinal positivo, mas sem áudio confirmado nessa rodada.
+
+Plano:
+1. Fila: investigar o avanço automático (STATE_ENDED) e a resolução de link SoundCloud na fila (ver logs FlowLinkNet após adicionar).
+2. Notificação com controles: MediaSession ou notificação com ações (play/pause/próxima/anterior) no PlaybackService, e no celular uma notificação do FlowLink.
+3. Sincronização: TV envia progresso (posição, duração, estado) pelo servidor a cada ~1 s; celular envia seek/play/pause; TV aplica.
+
 ## Pendências (ordem sugerida)
 1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp.
 2. Repetição da mesma música ao trocar de faixa. Corrigido no player nativo (commit 9466a5f: resoluções antigas são descartadas). Aguardando teste do usuário.
