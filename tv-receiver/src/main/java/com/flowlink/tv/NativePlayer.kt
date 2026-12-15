@@ -32,6 +32,8 @@ class NativePlayer(private val host: FrameLayout) {
     // Geração da troca de faixa: resultados de resolução antigos são descartados,
     // evitando que uma faixa anterior toque por cima da atual ou gere repetição.
     private var gen = 0
+    // Faixas já resolvidas antecipadamente (próxima da fila).
+    private val prefetched = java.util.concurrent.ConcurrentHashMap<String, Track>()
 
     private val exo: ExoPlayer = ExoPlayer.Builder(host.context).build().apply {
         addListener(object : Player.Listener {
@@ -141,6 +143,18 @@ class NativePlayer(private val host: FrameLayout) {
         showIdle()
     }
 
+    /** Resolve a próxima faixa em segundo plano, para a troca ser instantânea (sem esperar a rede). */
+    private fun prefetchNext(i: Int) {
+        val n = i + 1
+        if (n >= queue.size) return
+        val url = queue[n]
+        if (prefetched.containsKey(url)) return
+        val platform = Platform.fromUrl(url).key
+        io.execute {
+            try { prefetched[url] = MediaResolver.resolveTrack(url, platform) } catch (_: Exception) { }
+        }
+    }
+
     private fun playAt(i: Int) {
         if (i < 0 || i >= queue.size) return
         index = i
@@ -150,7 +164,7 @@ class NativePlayer(private val host: FrameLayout) {
         sub.text = "carregando..."
         io.execute {
             try {
-                val track = MediaResolver.resolveTrack(url, platform)
+                val track = prefetched.remove(url) ?: MediaResolver.resolveTrack(url, platform)
                 val bitmap = track.coverUrl?.let { loadBitmap(it) }
                 ui.post { if (myGen == gen) showTrack(track, bitmap, i) }
             } catch (e: Exception) {
@@ -191,6 +205,7 @@ class NativePlayer(private val host: FrameLayout) {
         .put("size", queue.size)
 
     private fun showTrack(track: Track, bitmap: Bitmap?, i: Int) {
+        prefetchNext(i)
         accent = Platform.fromUrl(track.sourceUrl).accent
         progress.setBackgroundColor(accent)
         fade.background = GradientDrawable(

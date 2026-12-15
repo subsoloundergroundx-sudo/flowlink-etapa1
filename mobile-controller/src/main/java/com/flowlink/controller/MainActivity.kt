@@ -153,7 +153,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-            text = label; setOnClickListener { onClick() }
+            text = label
+            setTextColor(Color.parseColor("#E6E6E6"))
+            isAllCaps = false
+            // Estilo escuro com relevo (inspirado na interface Xperia): topo mais claro, base escura, borda preta.
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#3A3E46"), Color.parseColor("#1C1E22"))).apply {
+                cornerRadius = 14f
+                setStroke(3, Color.parseColor("#000000"))
+            }
+            setOnClickListener { onClick() }
         }
 
         shuffleBtn = button("Aleatório: não") { toggleShuffle() }
