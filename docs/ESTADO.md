@@ -105,6 +105,13 @@ Plano:
 - Não confirmado: o relógio/barra do celular em uma leitura mostrou 0:00 / 0:00 e em outra não apareceu. Validar tocando uma faixa e olhando o tempo andar; validar arrastar a barra.
 - Pendente: SoundCloud colocado na fila não tocou (ainda não investigado com o log novo); reconectar o celular e a TV se o IP mudar.
 
+## v0.5.1 (14/12/2026)
+- Instalada na TV e no celular (0.5.1).
+- Pré-carregamento: a próxima faixa da fila é resolvida em segundo plano, para a troca ser instantânea.
+- Visual do celular: botões escuros com relevo (topo claro, base escura, borda preta), inspirado na interface Xperia.
+- SoundCloud na fila: AINDA NÃO DIAGNOSTICADO. O teste de hoje não rodou (o celular estava no Instagram). Próximo: com o FlowLink aberto e pareado, colar o link e ler `logcat -s FlowLinkNet`.
+- Observação: a TV mostra o PassthroughPlayerActivity do Google TV por cima em alguns momentos; o app continua vivo (mesmo PID).
+
 ## Pendências (ordem sugerida)
 1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp.
 2. Repetição da mesma música ao trocar de faixa. Corrigido no player nativo (commit 9466a5f: resoluções antigas são descartadas). Aguardando teste do usuário.
