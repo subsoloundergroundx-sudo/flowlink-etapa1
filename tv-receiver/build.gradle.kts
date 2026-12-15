@@ -55,6 +55,8 @@ dependencies {
     // Leitura dos links (raspagem estilo NewPipe) e player nativo de áudio.
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    // SoundCloud entrega o áudio em HLS: sem este módulo o ExoPlayer lança ClassNotFoundException.
+    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
 }
 
 kotlin {

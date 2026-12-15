@@ -217,9 +217,16 @@ class NativePlayer(private val host: FrameLayout) {
         sub.text = Platform.fromUrl(track.sourceUrl).label
         sub.setTextColor(accent)
         nextLine.text = if (i + 1 < queue.size) "a seguir: ${Platform.fromUrl(queue[i + 1]).label}" else ""
-        exo.setMediaItem(MediaItem.fromUri(track.audioUrl))
-        exo.prepare()
-        exo.play()
+        try {
+            exo.setMediaItem(MediaItem.fromUri(track.audioUrl))
+            exo.prepare()
+            exo.play()
+        } catch (e: Exception) {
+            // Nunca derrubar o app por causa de uma faixa: registra e pula.
+            android.util.Log.e("FlowLinkNet", "nao consegui montar a faixa: ${track.audioUrl}", e)
+            sub.text = "erro ao tocar. pulando..."
+            ui.postDelayed({ next() }, 2500)
+        }
     }
 
     private fun loadBitmap(url: String): Bitmap? = try {
