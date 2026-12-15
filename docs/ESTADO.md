@@ -97,6 +97,14 @@ Plano:
 2. Notificação com controles: MediaSession ou notificação com ações (play/pause/próxima/anterior) no PlaybackService, e no celular uma notificação do FlowLink.
 3. Sincronização: TV envia progresso (posição, duração, estado) pelo servidor a cada ~1 s; celular envia seek/play/pause; TV aplica.
 
+## v0.5.0 (14/12/2026)
+- Instalada na TV e no celular (0.5.0).
+- Fila: erro no player ou link que não resolve agora pula para a próxima faixa (antes travava).
+- Sincronização: a TV manda progresso (pos, dur, playing, title) a cada 1 s pelo servidor; o celular mostra a barra e o tempo, e arrastar a barra envia `seek` para a TV (ação `seek` com `pos` em ms).
+- Notificação do Android (canal flowlink_ctrl) com Anterior, Tocar/Pausar e Próxima. Confirmada na lista de notificações do celular.
+- Não confirmado: o relógio/barra do celular em uma leitura mostrou 0:00 / 0:00 e em outra não apareceu. Validar tocando uma faixa e olhando o tempo andar; validar arrastar a barra.
+- Pendente: SoundCloud colocado na fila não tocou (ainda não investigado com o log novo); reconectar o celular e a TV se o IP mudar.
+
 ## Pendências (ordem sugerida)
 1. Confirmar que o player nativo toca YouTube, SoundCloud e Bandcamp.
 2. Repetição da mesma música ao trocar de faixa. Corrigido no player nativo (commit 9466a5f: resoluções antigas são descartadas). Aguardando teste do usuário.
