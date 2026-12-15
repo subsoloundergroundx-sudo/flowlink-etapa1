@@ -38,6 +38,12 @@ class NativePlayer(private val host: FrameLayout) {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) next()
             }
+            // Erro no áudio (link expirou, faixa indisponível): registra e pula, sem travar a fila.
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                android.util.Log.e("FlowLinkNet", "erro do player: ${error.errorCodeName}", error)
+                sub.text = "erro ao tocar: ${error.errorCodeName}. pulando..."
+                ui.postDelayed({ next() }, 2500)
+            }
         })
     }
 
@@ -161,12 +167,28 @@ class NativePlayer(private val host: FrameLayout) {
                         queue.addAll(i, expanded)
                         playAt(i)
                     } else {
-                        sub.text = "erro ao ler o link: ${e.message ?: e.javaClass.simpleName}"
+                        sub.text = "erro ao ler o link: ${e.message ?: e.javaClass.simpleName}. pulando..."
+                        ui.postDelayed({ if (myGen == gen) next() }, 3000)
                     }
                 }
             }
         }
     }
+
+    /** Pula para uma posição (ms) da faixa atual, pedido pelo celular. */
+    fun seekTo(ms: Long) {
+        if (exo.duration > 0) exo.seekTo(ms.coerceIn(0L, exo.duration))
+    }
+
+    /** Estado atual, enviado ao celular a cada segundo para a barra de progresso ficar sincronizada. */
+    fun snapshot(): org.json.JSONObject = org.json.JSONObject()
+        .put("type", "progress")
+        .put("pos", exo.currentPosition)
+        .put("dur", if (exo.duration > 0) exo.duration else 0L)
+        .put("playing", exo.isPlaying)
+        .put("title", title.text.toString())
+        .put("index", index)
+        .put("size", queue.size)
 
     private fun showTrack(track: Track, bitmap: Bitmap?, i: Int) {
         accent = Platform.fromUrl(track.sourceUrl).accent

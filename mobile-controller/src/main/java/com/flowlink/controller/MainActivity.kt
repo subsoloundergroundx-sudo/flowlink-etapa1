@@ -25,6 +25,100 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var queueView: TextView
     private lateinit var resultsBox: LinearLayout
+
+    // Progresso sincronizado com a TV: a barra segue a TV e o usuário pode arrastar para pular.
+    private var lastDur = 0L
+    private var seeking = false
+    private var lastTitle = ""
+    private var lastPlaying = false
+    private val ctrlAction = "com.flowlink.controller.CTRL"
+    private val ctrlChannel = "flowlink_ctrl"
+    private val ctrlNotifId = 7
+
+    private val seekBar: android.widget.SeekBar by lazy {
+        android.widget.SeekBar(this).apply {
+            max = 1000
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) {
+                    if (fromUser) timeLabel.text = "${fmtTime(p * lastDur / 1000)} / ${fmtTime(lastDur)}"
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar) { seeking = true }
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {
+                    seeking = false
+                    if (paired && lastDur > 0) {
+                        pairing.send(JSONObject().put("type", "player").put("action", "seek").put("pos", sb.progress * lastDur / 1000))
+                    }
+                }
+            })
+        }
+    }
+    private val timeLabel: TextView by lazy {
+        TextView(this).apply { setTextColor(Color.parseColor("#B0B0B0")); textSize = 14f }
+    }
+
+    private fun fmtTime(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
+
+    /** Recebe o progresso da TV: atualiza a barra e a notificação. */
+    private fun updateProgress(msg: JSONObject) {
+        val pos = msg.optLong("pos"); val dur = msg.optLong("dur")
+        lastDur = dur
+        if (!seeking && dur > 0) seekBar.progress = (pos * 1000 / dur).toInt()
+        timeLabel.text = "${fmtTime(pos)} / ${fmtTime(dur)}"
+        val title = msg.optString("title"); val playing = msg.optBoolean("playing")
+        if (title != lastTitle || playing != lastPlaying) {
+            lastTitle = title; lastPlaying = playing
+            showControlNotification(title, playing)
+        }
+    }
+
+    /** Notificação da barra do Android com Anterior, Tocar/Pausar e Próxima. */
+    private fun showControlNotification(title: String, playing: Boolean) {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(android.app.NotificationChannel(ctrlChannel, "Controle", android.app.NotificationManager.IMPORTANCE_LOW))
+        }
+        fun act(icon: Int, label: String, cmd: String, req: Int): android.app.Notification.Action {
+            val pi = android.app.PendingIntent.getBroadcast(
+                this, req,
+                Intent(ctrlAction).setPackage(packageName).putExtra("cmd", cmd),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            return android.app.Notification.Action.Builder(icon, label, pi).build()
+        }
+        val builder = if (android.os.Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(this, ctrlChannel)
+            else android.app.Notification.Builder(this)
+        val n = builder
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(if (title.isBlank()) "FlowLink" else title)
+            .setContentText(if (playing) "tocando na TV" else "pausado")
+            .setOngoing(true)
+            .addAction(act(android.R.drawable.ic_media_previous, "Anterior", "prev", 1))
+            .addAction(act(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (playing) "Pausar" else "Tocar", "toggle", 2))
+            .addAction(act(android.R.drawable.ic_media_next, "Próxima", "next", 3))
+            .build()
+        nm.notify(ctrlNotifId, n)
+    }
+
+    private val ctrlReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            val cmd = i.getStringExtra("cmd") ?: return
+            if (paired) pairing.send(JSONObject().put("type", "player").put("action", cmd))
+        }
+    }
+
+    /** Registra o receptor dos botões da notificação e pede permissão de notificação (Android 13+). */
+    private fun setupControls() {
+        val filter = android.content.IntentFilter(ctrlAction)
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            registerReceiver(ctrlReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(ctrlReceiver, filter)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 42)
+        }
+    }
     private lateinit var shuffleBtn: Button
     private val io = Executors.newSingleThreadExecutor()
     private val ui = Handler(Looper.getMainLooper())
@@ -64,6 +158,7 @@ class MainActivity : AppCompatActivity() {
 
         shuffleBtn = button("Aleatório: não") { toggleShuffle() }
 
+        setupControls()
         val searchInput = EditText(this).apply {
             hint = "Pesquisar música ou vídeo"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
         }
@@ -74,6 +169,8 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.BLACK)
             setPadding(40, 40, 40, 40)
             addView(status)
+            addView(seekBar)
+            addView(timeLabel)
             addView(codeInput)
             addView(button("Parear") { pairing.join(codeInput.text.toString().trim()) })
             addView(linkInput)
@@ -110,6 +207,7 @@ class MainActivity : AppCompatActivity() {
                 // O servidor embrulha a mensagem da TV em outro "relay": desembrulha as duas camadas.
                 val msg = if (raw.optString("type") == "relay") raw.optJSONObject("payload") ?: raw else raw
                 if (msg.optString("type") == "search_results") ui.post { showSearchResults(msg) }
+                if (msg.optString("type") == "progress") ui.post { updateProgress(msg) }
             },
             onStatus = { s -> ui.post { if (!paired) status.text = "FlowLink\n$s" } },
         )

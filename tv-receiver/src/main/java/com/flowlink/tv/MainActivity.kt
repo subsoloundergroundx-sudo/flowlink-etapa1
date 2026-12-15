@@ -80,11 +80,22 @@ class MainActivity : AppCompatActivity() {
             onStatus = { s -> runOnUiThread { if (playerHost.visibility != View.VISIBLE) status.text = screenText(s) } },
         )
         pairing.start()
+        handler.post(progressTick)
         UpdateManager.checkAndPrompt(this, BuildConfig.VERSION_NAME)
     }
 
     private lateinit var results: TextView
     private val hideResults = Runnable { results.visibility = View.GONE }
+
+    // A cada segundo manda o progresso ao celular, para a barra ficar igual à da TV.
+    private val progressTick = object : Runnable {
+        override fun run() {
+            if (this@MainActivity::native.isInitialized) {
+                runCatching { pairing.sendToPhone(native.snapshot()) }
+            }
+            handler.postDelayed(this, 1000L)
+        }
+    }
 
     private fun showResults(text: String) {
         results.text = text
@@ -153,6 +164,7 @@ class MainActivity : AppCompatActivity() {
                 val urls = (0 until arr.length()).map { arr.getJSONObject(it).optString("url") }.filter { it.isNotBlank() }
                 native.setQueue(urls, cmd.optBoolean("shuffle", false))
             }
+            "seek" -> native.seekTo(cmd.optLong("pos", 0L))
             "play_now" -> cmd.optJSONObject("item")?.optString("url")?.takeIf { it.isNotBlank() }?.let { native.playNow(it) }
             "add" -> cmd.optJSONObject("item")?.optString("url")?.takeIf { it.isNotBlank() }?.let { native.add(it) }
             "next" -> native.next()
