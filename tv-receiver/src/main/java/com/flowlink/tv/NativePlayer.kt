@@ -34,6 +34,8 @@ class NativePlayer(private val host: FrameLayout) {
     private var gen = 0
     // Faixas já resolvidas antecipadamente (próxima da fila).
     private val prefetched = java.util.concurrent.ConcurrentHashMap<String, Track>()
+    // Geração da última faixa que chegou a aparecer (para o limite de carregamento).
+    private var loadedGen = -1
 
     private val exo: ExoPlayer = ExoPlayer.Builder(host.context).build().apply {
         addListener(object : Player.Listener {
@@ -137,6 +139,11 @@ class NativePlayer(private val host: FrameLayout) {
         if (exo.isPlaying) exo.pause() else exo.play()
     }
 
+    /** Pausa quando o app sai da tela (ex.: entrada HDMI), para o áudio não tocar de fundo. */
+    fun pauseIfPlaying() {
+        if (exo.isPlaying) exo.pause()
+    }
+
     fun clear() {
         gen++
         exo.stop(); queue.clear(); tracks.clear(); index = -1
@@ -162,6 +169,13 @@ class NativePlayer(private val host: FrameLayout) {
         val platform = Platform.fromUrl(url).key
         val myGen = ++gen
         sub.text = "carregando..."
+        // Faixa que não carrega em 15 s (Bandcamp/SoundCloud lentos ou travados): pula, para a fila não parar.
+        ui.postDelayed({
+            if (myGen == gen && loadedGen != myGen) {
+                sub.text = "demorou demais para carregar. pulando..."
+                next()
+            }
+        }, 15_000L)
         io.execute {
             try {
                 val track = prefetched.remove(url) ?: MediaResolver.resolveTrack(url, platform)
@@ -205,6 +219,7 @@ class NativePlayer(private val host: FrameLayout) {
         .put("size", queue.size)
 
     private fun showTrack(track: Track, bitmap: Bitmap?, i: Int) {
+        loadedGen = gen
         prefetchNext(i)
         accent = Platform.fromUrl(track.sourceUrl).accent
         progress.setBackgroundColor(accent)
