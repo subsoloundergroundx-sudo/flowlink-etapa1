@@ -68,6 +68,9 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(results, FrameLayout.LayoutParams(-1, -2).apply { gravity = android.view.Gravity.BOTTOM })
 
+        // Mantém o FlowLink como player em primeiro plano, para a TV não abrir o player dela por cima.
+        androidx.core.content.ContextCompat.startForegroundService(this, android.content.Intent(this, PlaybackService::class.java))
+
         setContentView(root)
 
         pairing = PairingClient(
